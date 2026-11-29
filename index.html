@@ -15,6 +15,11 @@ layout: null
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <title>PickSetGo</title>
+<meta property="og:title" content="PickSetGo – Workouts on your terms">
+<meta property="og:description" content="Varied workouts tailored to your time, equipment and fitness goals.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nimbrethil81.github.io/garage-fit/">
+<meta property="og:image" content="https://nimbrethil81.github.io/garage-fit/icons/icon-512.png">
 <script src="js/appearance.js"></script>
 <script>if(navigator.standalone===true)document.documentElement.classList.add('ios-standalone');</script>
 <link rel="stylesheet" href="css/appearance.css">
@@ -47,7 +52,7 @@ layout: null
   #generatedPreview{margin-bottom:env(safe-area-inset-bottom);padding-bottom:calc(14px + env(safe-area-inset-bottom))}
   #generatedPreview>*{flex-shrink:0}
   .info-detail .page-header h1{min-width:0;overflow-wrap:anywhere;font-size:clamp(22px,7vw,32px);line-height:1.15}.library-entry{width:100%;min-height:58px;border:0;border-radius:14px;background:var(--card);color:var(--card-text);padding:16px;text-align:left;font-weight:850;font-size:16px}
-  #more>.library-entry+.library-entry{margin-top:10px}#spokenCues .library-controls{grid-template-columns:minmax(0,1fr)}#spokenCues .ctrl-btn{flex:none;width:100%;min-height:54px;margin-top:12px}
+  #more>.library-entry+.library-entry{margin-top:10px}.share-entry{display:flex;align-items:center;justify-content:space-between;gap:12px}.share-icon{flex:none;width:22px;height:22px}.share-fallback{margin-top:10px}.share-fallback[hidden]{display:none}.share-fallback p{margin:0;color:var(--text-muted);font-size:14px;line-height:1.5;overflow-wrap:anywhere}.share-invitation{margin:10px 0;padding:16px;border-radius:14px;background:var(--surface);color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:14px;line-height:1.5;user-select:text;-webkit-user-select:text}.share-fallback .share-status:not(:empty){margin-top:10px;color:var(--text)}#spokenCues .library-controls{grid-template-columns:minmax(0,1fr)}#spokenCues .ctrl-btn{flex:none;width:100%;min-height:54px;margin-top:12px}
   .library-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:16px}.library-controls label{display:flex;flex-direction:column;gap:6px;color:var(--text-muted);font-size:12px;font-weight:750}.library-controls input,.library-controls select{width:100%;min-width:0;border:1px solid var(--surface-2);border-radius:10px;background:var(--surface);color:var(--text);padding:12px;font:inherit;font-size:16px}
   .library-illustration{width:min(100%,calc(min(36vh,320px) * 4 / 3));aspect-ratio:4/3;margin-top:12px;background:#263238;border-radius:12px;overflow:hidden}.library-illustration img{display:block;width:100%;height:100%;object-fit:contain;padding:12px;box-sizing:border-box}
   .library-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.library-row{width:100%;min-height:58px;border:0;border-radius:12px;background:var(--card);color:var(--card-text);padding:12px 15px;text-align:left;display:flex;flex-direction:row;align-items:center;gap:12px}.library-row strong{font-size:15px;line-height:1.3;min-width:0;overflow-wrap:anywhere}.equipment-icon{flex:0 0 32px;width:32px;display:inline-flex;align-items:center;justify-content:center}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.library-empty{color:var(--text-muted)}.library-detail-section{margin:0 0 22px}.library-detail-section h2{font-size:14px;color:var(--rest);margin:0 0 7px}.library-detail-section p{line-height:1.5;margin:0;overflow-wrap:anywhere}
@@ -584,6 +589,13 @@ layout: null
     <button class="library-entry" type="button" onclick="openWorkoutPatterns()"><span>Workout Patterns →</span></button>
     <button class="library-entry" type="button" onclick="openEquipment('more')">My Equipment →</button>
     <button class="library-entry settings-entry" type="button" onclick="showScreen('settings')">Settings →</button>
+    <button class="library-entry share-entry" id="shareEntry" type="button" aria-controls="shareFallback" aria-expanded="false" onclick="picksetgoShare.share()"><span>Share PickSetGo</span><svg class="icon share-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16"/></svg></button>
+    <section id="shareFallback" class="share-fallback" aria-labelledby="shareFallbackHelp" hidden>
+      <p id="shareFallbackHelp" role="status">Sharing isn’t available here. Copy the invitation and paste it into a message.</p>
+      <pre id="shareInvitation" class="share-invitation"></pre>
+      <button class="library-entry" type="button" onclick="picksetgoShare.copy()">Copy invitation</button>
+      <p id="shareCopyStatus" class="share-status" role="status"></p>
+    </section>
   </main>
   <main id="settings" class="screen hidden">
     <header class="page-header"><button class="back-btn" type="button" aria-label="Back to More" onclick="appBack()">←</button><h1>Settings</h1><span class="header-spacer"></span></header>
@@ -774,6 +786,7 @@ layout: null
 <script src="js/workout-preview.js"></script>
 <script src="js/workout-diagnostics.js"></script>
 <script src="js/contextual-info.js"></script>
+<script src="js/share-app.js"></script>
 <script src="js/coach-tennis-ui.js"></script>
 <script src="js/coach-progress-ui.js"></script>
 <script src="js/progress-ui.js"></script>
@@ -1065,6 +1078,7 @@ function captureGeneratorDiagnostics(){window.garageFitWorkoutDiagnostics?.captu
 function showScreen(id){
   if(id!=='backupRestore'&&(backupUI&&!backupUI.canLeave()||backupBrowser&&!backupBrowser.status().canLeave))return;
   if(id!==currentScreen) window.GarageFitContextualInfo?.dismiss();
+  if(id!==currentScreen&&currentScreen==='more')window.picksetgoShare?.reset();
   if(firstUse&&id!==currentScreen){
     if(['home','coach'].includes(currentScreen))firstUse.dismissMode(currentScreen);
     if(['home','coach','workouts','more','generatedPreview'].includes(id))firstUse.explore();
