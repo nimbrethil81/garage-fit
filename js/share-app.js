@@ -13,6 +13,8 @@
   const COPIED = 'Invitation copied.';
   const MANUAL = 'Copy is unavailable. Select the invitation above and copy it manually.';
   let sharing = false;
+  // reset() starts a new view; late results from an earlier view must not reopen or annotate it.
+  let view = 0;
 
   const el = id => root.document.getElementById(id);
   const payload = () => ({text: INVITATION});
@@ -35,6 +37,7 @@
   }
 
   function reset() {
+    view++;
     const fallback = el('shareFallback');
     if (fallback) fallback.hidden = true;
     el('shareEntry')?.setAttribute('aria-expanded', 'false');
@@ -43,16 +46,18 @@
 
   async function share() {
     if (sharing) return 'busy';
+    const started = view;
     setStatus('');
     if (!canShareNatively()) { showFallback(); return 'fallback'; }
     sharing = true;
     try {
       // Called synchronously from the click so the user activation is preserved.
       await root.navigator.share(payload());
-      reset();
+      if (started === view) reset();
       return 'shared';
     } catch (error) {
       if (error && error.name === 'AbortError') return 'cancelled';
+      if (started !== view) return 'stale';
       showFallback();
       return 'fallback';
     } finally {
@@ -61,15 +66,16 @@
   }
 
   async function copy() {
+    const started = view;
     setStatus('');
     el('shareInvitation').textContent = INVITATION;
     try {
       if (!root.navigator?.clipboard?.writeText) throw new Error('Clipboard unavailable');
       await root.navigator.clipboard.writeText(INVITATION);
-      setStatus(COPIED);
+      if (started === view) setStatus(COPIED);
       return true;
     } catch (error) {
-      setStatus(MANUAL);
+      if (started === view) setStatus(MANUAL);
       return false;
     }
   }

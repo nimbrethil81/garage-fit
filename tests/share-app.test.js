@@ -163,3 +163,34 @@ test('static Open Graph metadata uses absolute public URLs and keeps front matte
   assert.equal(manifest.id,'./');assert.equal(manifest.start_url,'./');
   assert.ok(manifest.icons.some(icon=>icon.src==='icons/icon-512.png'));
 });
+
+test('late share or copy results after leaving More do not reopen the fallback or set stale status',async()=>{
+  const app=loadAppContext(),el=id=>app.document.getElementById(id);
+  el('shareFallback').hidden=true;
+  let reject,calls=0;
+  app.navigator.share=()=>{calls++;return new Promise((_,fail)=>{reject=fail})};
+  app.showScreen('more');
+  const sharing=app.picksetgoShare.share();
+  app.showScreen('settings');
+  app.showScreen('more');
+  assert.equal(await app.picksetgoShare.share(),'busy'); // in-flight guard survives leaving More
+  reject(new Error('failed'));
+  assert.equal(await sharing,'stale');
+  assert.equal(el('shareFallback').hidden,true);
+  assert.equal(el('shareEntry').getAttribute('aria-expanded'),'false');
+  assert.equal(calls,1);
+
+  for(const outcome of ['resolve','reject']){
+    let settle;
+    app.navigator.share=undefined;
+    app.navigator.clipboard={writeText:()=>new Promise((ok,fail)=>{settle=outcome==='resolve'?ok:()=>fail(new Error('denied'))})};
+    app.showScreen('more');
+    assert.equal(await app.picksetgoShare.share(),'fallback');
+    const copying=app.picksetgoShare.copy();
+    app.showScreen('settings');
+    settle();
+    await copying;
+    assert.equal(el('shareCopyStatus').textContent,'',outcome);
+    assert.equal(el('shareFallback').hidden,true,outcome);
+  }
+});
