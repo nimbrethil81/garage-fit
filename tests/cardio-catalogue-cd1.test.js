@@ -65,9 +65,9 @@ test('CD1 retains eighteen published entries and nine current Cardio-v1-suitable
 });
 
 test('CD1 preserves a complete short Easy Cardio interval with squat and conditioning selection roles',()=>{
-  const w=G.generate({catalogue:C,duration:10,focus:'cardio',difficulty:'easy',bodyFocus:'full-body',equipment:[],random:rng(14)});
-  // #407 reprioritises the live catalogue: retain the complete timed Main and
-  // squat/conditioning roles, rather than the old low-cardio exercise draw.
+  // Preserve the exact CD1 interval with its original input. Live coverage is below.
+  const catalogue=require('./helpers/coach-fixtures').catalogueBeforeMetcon405(C);
+  const w=G.generate({catalogue,duration:10,focus:'cardio',difficulty:'easy',bodyFocus:'full-body',equipment:[],random:rng(14)});
   assert.equal(w.estimatedSeconds,590);
   assert.equal(w.main.estimatedDurationSeconds,420);
   assert.deepEqual(G.validateMain(w.main,C,[],G.BUDGETS[10].main),[]);
@@ -129,7 +129,7 @@ test('[Full] legacy Cardio and Mixed Main, generated Warm-up and Prep & Recover 
     {"focus":"balanced","bodyFocus":"full-body","equipment":[],"duration":45,"seed":1},
     // GF-META-R1: retained gentle routes after the nine Cardio-v1 losses,
     // found in a bounded bank of the first 86 Easy short-session seeds.
-    ...[1,21,22,28,44,86].map(seed=>({focus:'cardio',bodyFocus:'full-body',difficulty:'easy',equipment:[],duration:10,seed})),
+    ...[1,21,22,28,31,42,44,86].map(seed=>({focus:'cardio',bodyFocus:'full-body',difficulty:'easy',equipment:[],duration:10,seed})),
     // #402: the named gentle stepping moves leave Normal/Hard Cardio Main; Easy keeps them (first bounded seeds).
     ...[1,2,13].map(seed=>({focus:'cardio',bodyFocus:'full-body',difficulty:'easy',equipment:[],duration:20,seed})),
     {"focus":"cardio","bodyFocus":"upper","equipment":[],"duration":45,"seed":2024},
@@ -148,7 +148,10 @@ test('[Full] legacy Cardio and Mixed Main, generated Warm-up and Prep & Recover 
     {"focus":"cardio","bodyFocus":"lower","difficulty":"hard","equipment":["dumbbells","kettlebell"],"duration":30,"seed":67},
     // #366 retains cardio-sufficient routes for both low-impact full-body boxing moves.
     {"focus":"cardio","bodyFocus":"lower","difficulty":"hard","equipment":["dumbbells","kettlebell"],"duration":30,"seed":52},
-    {"focus":"cardio","bodyFocus":"lower","difficulty":"hard","equipment":["dumbbells","kettlebell"],"duration":30,"seed":8}
+    {"focus":"cardio","bodyFocus":"lower","difficulty":"hard","equipment":["dumbbells","kettlebell"],"duration":30,"seed":8},
+    // #405 changes draws. Keep these continuous doses reachable in the current catalogue.
+    {focus:'cardio',difficulty:'easy',equipment:[],duration:30,seed:44},
+    ...[20,89].map(seed=>({focus:'cardio',bodyFocus:'upper',equipment:EQUIPMENT,duration:30,seed}))
   ];
   for(const {seed,...options} of fixtures){
     const w=G.generate({catalogue:C,...options,random:rng(seed)});
@@ -171,7 +174,7 @@ test('[Full] legacy Cardio and Mixed Main, generated Warm-up and Prep & Recover 
 
 test('[Full] Full-Body crossover stays purposeful and Core, Mobility, Athletic and Strength Main stay outside CD1',()=>{
   const seen=new Set();
-  for(const seed of [12,14,15,17,41,46]){
+  for(const seed of [12,14,15,17,41,46,47,93]){
     const w=family({workoutFamilyId:'full-body-challenges',random:rng(seed)});
     assert.equal(G.validateFamilyWorkout(w,{catalogue:C,equipment:EQUIPMENT}).valid,true);
     checkDoses(w);exercises(w).forEach(ex=>seen.add(ex.id));

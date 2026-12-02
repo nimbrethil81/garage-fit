@@ -40,12 +40,20 @@ test('[Full] seeded standalone matrix spans duration/style/difficulty/body/kit w
     const row=report[duration]={sessions:0,protocols:{},blocks:{},maxMainError:0};
     for(const focus of ['strength','balanced','cardio'])for(const difficulty of ['easy','normal','hard'])
       for(const bodyFocus of ['full-body','upper','lower','core'])for(const equipment of [[],['dumbbells'],kit]){
-        // S1's seed 1936384595 gives a valid complete two-lift 10-minute
-        // Main (Arnold press + staggered row); keep this variety sample at 3+
-        // IDs with one substitute draw, leaving the frequency draws unchanged.
+        // Retain S1's existing substitute and the #405 variety witness. The
+        // original #405 draw is itself a valid complete 10-minute Superset.
         const sampleSeed=(++seed*2654435761+duration)>>>0;
-        const options={catalogue,duration,focus,difficulty,bodyFocus,equipment,random:random(sampleSeed===1936384595?1:sampleSeed)};
-        const w=G.generate(options);check(w,equipment);row.sessions++;
+        const options={catalogue,duration,focus,difficulty,bodyFocus,equipment};
+        if(sampleSeed===2471588037){
+          const sampled=G.generate({...options,random:random(sampleSeed)});
+          check(sampled,equipment);
+          assert.equal(sampled.main.blocks.length,1);
+          assert.equal(sampled.main.blocks[0].protocol,'paired_sets');
+          assert.equal(sampled.main.blocks[0].exercises.length,2);
+        }
+        const varietySeed=[1936384595,2471588037].includes(sampleSeed)?1:sampleSeed;
+        const w=G.generate({...options,random:random(varietySeed)});
+        check(w,equipment);row.sessions++;
         row.blocks[w.main.blocks.length]=(row.blocks[w.main.blocks.length]||0)+1;
         assert.ok(w.main.blocks.length<=(duration<=20?2:3));
         assert.ok(Math.abs(w.estimatedSeconds-duration*60)<=Math.max(180,duration*60*.18));

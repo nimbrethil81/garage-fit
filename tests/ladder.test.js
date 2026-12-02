@@ -155,11 +155,11 @@ test('short Balanced and Cardio retain optional ladder eligibility within existi
 });
 
 test('bounded seeds reach optional ladders across styles and 10–45 minute budgets without changing determinism',()=>{
-  // #407 changes draws. These validated fixtures preserve aggregate focus/duration
-  // coverage; the old short Balanced/Cardio samples were unobserved, not disproved. #402 shifts the Cardio draw.
+  // Catalogue growth through #405 shifts draws. These validated fixtures retain
+  // the focus, duration and direction coverage on the current catalogue.
   const cases=[
-    [10,'strength',93],[15,'balanced',6],[20,'balanced',197],
-    [30,'balanced',29],[45,'balanced',4],[45,'cardio',18]
+    [10,'strength',148],[15,'balanced',6],[20,'balanced',197],
+    [30,'balanced',29],[45,'balanced',15],[45,'cardio',18]
   ];
   assert.deepEqual([...new Set(cases.map(([duration])=>duration))].sort((a,b)=>a-b),[10,15,20,30,45]);
   assert.deepEqual([...new Set(cases.map(([,focus])=>focus))].sort(),['balanced','cardio','strength']);

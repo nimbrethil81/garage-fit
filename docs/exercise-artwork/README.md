@@ -25,6 +25,15 @@ owner's ChatGPT-generated roster and approved their integration. The approved
 artwork manifest supplied the per-file hashes. Both files for `heel-toe-rocks`
 use the canonical ID in the repository and retain their original bytes.
 
+The five Metcon pairs in #405 use the ChatGPT-prepared transparent masters and
+lossless WebPs from the 2 December 2026 revision of
+`picksetgo-metcon-five-production-handoff.zip`. Four pairs are 1122 × 1402 and
+retain their 12 November owner-approved bytes. The owner approved the replacement
+Female B Plyometric lunge pair on 2 December (PSG-ILL3). Its three jump-switch
+poses use a 1536 × 1024 landscape composition. The approved Drive manifest
+supplies the exact file hashes. Commercial rights for the illustrations and
+their roster remain unverified.
+
 Keep runtime WebPs at or below 1,000,000 bytes and PNG masters at or below
 2,000,000 bytes. New lossless WebPs preserve the master alpha and RGB wherever
 alpha is nonzero. Display each image at its native aspect ratio on the dark
@@ -34,7 +43,7 @@ show text when there is insufficient room for artwork.
 
 Run `node --test tests/exercise-illustrations.test.js` for paths, associations, headers
 and size bounds. Run `python3 scripts/verify-exercise-artwork.py` with Pillow for
-decode, dimensions, PNG/WebP alpha and visible RGB for the warm-up pairs. Review approved artwork at real display size
+decode, dimensions, PNG/WebP alpha and visible RGB for the lossless pairs. Review approved artwork at real display size
 in both appearance modes and update the manifest and existing fixture for an
 authorised asset change.
 

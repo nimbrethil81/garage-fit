@@ -193,13 +193,13 @@ test('context sampling is bounded, generic and preserves the complete neutral ev
 
 test('real contextual Ramp-up routes retain final selection, reproducible seeds, eligibility and dose',()=>{
   const base={catalogue:real,duration:45,focus:'balanced',bodyFocus:'core',difficulty:'normal',equipment:['rings']};
-  const known=G.generate({...base,random:random(831056492)});
+  const known=G.generate({...base,random:random(3816444392)});
   assert.equal(known.rampup.exercises.find(e=>e.id==='tabletop-toe-taps').prescription.value,25);
   audit.validateAuditWorkout(known,base,G);
   const configs=audit.auditConfigs(real,GarageFitData.equipment.map(e=>e.id));
   const config=audit.focusedConfigs(configs,['strength','balanced','cardio']).find(c=>c.key==='rings'&&c.bodyFocus==='core');
   const result=audit.runAudit({catalogue:real,generate:G.generate,isEligible:G.generatedPhaseEligible,
-    configs:[config],durations:[45],focuses:['balanced'],seeds:4,recordRoutes:true,
+    configs:[config],durations:[45],focuses:['balanced'],seeds:audit.DEFAULT_SEEDS,recordRoutes:true,
     validateWorkout:(workout,request)=>audit.validateAuditWorkout(workout,request,G)});
   const entry=result.phases.rampup.find(e=>e.id==='tabletop-toe-taps');
   assert.ok(entry.appearances>0,'generic supplemental seed stream finds an actual final-workout route');

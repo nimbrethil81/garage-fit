@@ -310,5 +310,75 @@
         1402
       ]
     }
+  },
+  "walkout": {
+    "png": {
+      "path": "docs/exercise-artwork/references/walkout.png",
+      "sha256": "77ed118898f516ea3d29b2b58d6e9a80192f20ef41aa5f903ccf9cba7704952c"
+    },
+    "webp": {
+      "path": "assets/exercises/walkout.webp",
+      "sha256": "2b6399d11e0781e64d53d90c3d56bae85b9fe57c3bf70ab452a9cc8ae26e8e64",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "pop-squat": {
+    "png": {
+      "path": "docs/exercise-artwork/references/pop-squat.png",
+      "sha256": "166965ccee24d462c963b76daee2723a2563fd0a662e6f9027eae972d6e4b12e"
+    },
+    "webp": {
+      "path": "assets/exercises/pop-squat.webp",
+      "sha256": "d1cb76d177554dca0dc14a563269722ae02c3e01f17a0d7921375cf84b3d55e3",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "lateral-lunge-high-jump": {
+    "png": {
+      "path": "docs/exercise-artwork/references/lateral-lunge-high-jump.png",
+      "sha256": "d6b278f7f90d8d0040ec55ffba8b704016f39638c6d8c3eece9b00660e716855"
+    },
+    "webp": {
+      "path": "assets/exercises/lateral-lunge-high-jump.webp",
+      "sha256": "d61619362dbce6f80b945196ed9d595240ccda951d28c68b2f4d7ac183573055",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "heisman": {
+    "png": {
+      "path": "docs/exercise-artwork/references/heisman.png",
+      "sha256": "53eeb40a7a2f5e1dc13187c82ded79fb96d07627ae8106191bb5acc13e148fd9"
+    },
+    "webp": {
+      "path": "assets/exercises/heisman.webp",
+      "sha256": "09bb7441b7caea53776918573034ec204782fddcefe18cc827a0df47754875bd",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "plyometric-lunge": {
+    "png": {
+      "path": "docs/exercise-artwork/references/plyometric-lunge.png",
+      "sha256": "ae5d2fafc400a4c6c46f05112fe0f54b7b69c44103cb9f966715d7c784bffe54"
+    },
+    "webp": {
+      "path": "assets/exercises/plyometric-lunge.webp",
+      "sha256": "54d3adcb2073f8774cfaf49c27f5fc45142394d0051cfe767b7fd43f0ef338ca",
+      "dimensions": [
+        1536,
+        1024
+      ]
+    }
   }
 }

@@ -10,12 +10,12 @@ function random(seed){return()=>{seed=(seed*1664525+1013904223)>>>0;return seed/
 const ADDED=["seated-knee-extensions","wall-ankle-dorsiflexion-rocks","ankle-alphabet","standing-lateral-weight-shifts","standing-scapular-protraction-retraction","wall-push-up-plus","wrist-circles","standing-forearm-rotations","standing-thoracic-rotation-with-reach","standing-cross-body-reaches","alternating-overhead-reach-side-shift","seated-spinal-rotation-stretch","supine-knees-to-chest-stretch"];
 const REUSED=["supine-heel-slides","quadruped-wrist-rocks","quadruped-thoracic-rotation","controlled-shoulder-rotations","side-lying-open-books","seated-thoracic-extension","four-square-steps","standing-hinge-and-reach","wall-push-up","ring-scapular-row","standing-lat-stretch","butterfly-stretch","low-cobra-pose","extended-puppy-pose"];
 // Full live catalogue: explicit suitable examples prove selection without distribution quotas.
-// #407/R1: refreshed shifted draws in the same configurations using bounded
+// Catalogue growth through #405 shifts draws; refresh witnesses using bounded
 // dense/decorrelated seed banks; every flagged phase and dose check stays below.
 const FIXTURES=[
   ["warmup","supine-heel-slides",10,"strength",1,"normal",[]],
   ["warmup","quadruped-thoracic-rotation",10,"strength",1,"normal",[]],
-  ["warmup","standing-thoracic-rotation-with-reach",10,"strength",2,"hard",[]],
+  ["warmup","standing-thoracic-rotation-with-reach",10,"strength",10,"hard",[]],
   ["warmup","seated-knee-extensions",10,"strength",4,"normal",[]],
   ["warmup","side-lying-open-books",10,"strength",5,"hard",[]],
   ["cooldown","extended-puppy-pose",10,"strength",5,"hard",[]],
@@ -23,28 +23,28 @@ const FIXTURES=[
   ["warmup","seated-thoracic-extension",10,"strength",8,"hard",[]],
   ["cooldown","supine-knees-to-chest-stretch",10,"strength",8,"hard",[]],
   ["warmup","standing-forearm-rotations",10,"strength",35,"normal",[]],
-  ["warmup","controlled-shoulder-rotations",10,"balanced",2,"hard",[]],
-  ["warmup","ankle-alphabet",10,"balanced",4,"normal",[]],
+  ["warmup","controlled-shoulder-rotations",10,"balanced",23,"hard",[]],
+  ["warmup","ankle-alphabet",10,"balanced",64,"normal",[]],
   ["warmup","quadruped-wrist-rocks",10,"balanced",5,"hard",[]],
-  ["warmup","wrist-circles",10,"balanced",47,"normal",[]],
+  ["warmup","wrist-circles",10,"balanced",132,"normal",[]],
   ["cooldown","butterfly-stretch",10,"balanced",7,"normal",[]],
   ["cooldown","standing-lat-stretch",10,"balanced",9,"easy",[]],
   ["cooldown","seated-spinal-rotation-stretch",10,"balanced",10,"normal",[]],
-  ["warmup","alternating-overhead-reach-side-shift",10,"cardio",70,"normal",[]], // #402 Normal Cardio Main shifts this draw.
-  ["rampup","wall-push-up",30,"strength",4,"hard",[]],
+  ["warmup","alternating-overhead-reach-side-shift",10,"cardio",3485492253,"normal",[]],
+  ["rampup","wall-push-up",30,"strength",3,"hard",[]],
   ["warmup","standing-lateral-weight-shifts",30,"strength",11,"easy",[]],
   ["warmup","wall-ankle-dorsiflexion-rocks",30,"strength",2,"easy",[]],
   ["warmup","wall-push-up-plus",30,"strength",22,"normal",[]],
   ["warmup","standing-cross-body-reaches",30,"balanced",9,"easy",[]],
-  ["warmup","four-square-steps",30,"cardio",107,"easy",[]],
-  ["rampup","wall-push-up-plus",45,"strength",5,"hard",[]],
-  ["warmup","standing-scapular-protraction-retraction",45,"strength",6,"easy",[]],
-  ["warmup","standing-hinge-and-reach",45,"strength",10,"normal",[]],
+  ["warmup","four-square-steps",30,"cardio",1,"easy",[]],
+  ["rampup","wall-push-up-plus",45,"strength",28,"hard",[]],
+  ["warmup","standing-scapular-protraction-retraction",45,"strength",10,"easy",[]],
+  ["warmup","standing-hinge-and-reach",45,"strength",30,"normal",[]],
   ["rampup","ring-scapular-row",10,"strength",4,"easy",["rings"]],
   // A2 changes Main context at the former Barbell seed 4077198353, not RNG consumption.
   // First actual Ramp-up match in the bounded Lower-route matrix documented in #407 validation.
-  ["rampup","four-square-steps",45,"strength",16,"normal",[],"lower"],
-  ["rampup","alternating-overhead-reach-side-shift",45,"balanced",2823943735,"normal",["bands","box"]],
+  ["rampup","four-square-steps",45,"strength",27,"normal",[],"lower"],
+  ["rampup","alternating-overhead-reach-side-shift",45,"balanced",3964370917,"normal",["rings"],"upper"],
   ["rampup","standing-scapular-protraction-retraction",45,"balanced",28,"easy",[]]
 ];
 

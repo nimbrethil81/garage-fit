@@ -254,7 +254,10 @@ const count=(workouts,id)=>workouts.filter(workout=>mainIds(workout).includes(id
 test('[Full] the bodyweight additions are reachable in Main',()=>{
   // #407 alters rankings; reachability is required, not a frequency quota.
   const bodyweight=sample([],['strength','balanced','cardio'],[20,30,45],10)
-    .concat(G.generate({catalogue,equipment:[],duration:30,focus:'strength',bodyFocus:'core',random:random(13)}));
+    .concat(G.generate({catalogue,equipment:[],duration:30,focus:'strength',bodyFocus:'core',random:random(13)}))
+    // #405 adds competing lower-body conditioning routes. Retain the broad
+    // sample and observe the knee-drive lunge in an explicit Lower context.
+    .concat([9,13,18,30].map(seed=>G.generate({catalogue,equipment:[],duration:30,focus:'balanced',bodyFocus:'lower',random:random(seed)})));
   for(const [id,min] of [['hollow-body-hold',1],['reverse-lunge-knee-drive',5]])assert.ok(count(bodyweight,id)>=min,id+' '+count(bodyweight,id));
   const core=sample([],['strength','balanced'],[30,45],20,{bodyFocus:'core'});
   for(const [id,min] of [['bear-plank-shoulder-taps',3],['hollow-body-hold',10]])assert.ok(count(core,id)>=min,id+' '+count(core,id));
@@ -268,7 +271,8 @@ test('[Full] the bodyweight additions are reachable in Main',()=>{
 test('[Full] the dumbbell additions are reachable in Main; the front raise is supporting work used once at most',()=>{
   const upper=sample(['dumbbells'],['strength','balanced'],[30,45],20,{bodyFocus:'upper'});
   for(const [id,min] of [['dumbbell-arnold-press',10],['dumbbell-close-grip-floor-press',5]])assert.ok(count(upper,id)>=min,id+' '+count(upper,id));
-  const lower=sample(['dumbbells'],['strength','balanced'],[30,45],20,{bodyFocus:'lower'});
+  const lower=sample(['dumbbells'],['strength','balanced'],[30,45],20,{bodyFocus:'lower'})
+    .concat(G.generate({catalogue,equipment:['dumbbells'],duration:30,focus:'strength',bodyFocus:'lower',random:random(21)}));
   assert.ok(count(lower,'dumbbell-kickstand-romanian-deadlift')>=5,'kickstand '+count(lower,'dumbbell-kickstand-romanian-deadlift'));
   // The dumbbell upper-body accessory pool is crowded (see the PR's audit notes); an easy Upper focus reaches it.
   const easyUpper=sample(['dumbbells','pullup-bar'],['strength','balanced'],[30,45],50,{bodyFocus:'upper',difficulty:'easy'});

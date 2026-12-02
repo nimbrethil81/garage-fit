@@ -256,13 +256,14 @@ test('supporting conditioning work remains selectable and a minority of planned 
     const workout=create({duration:20,focus:'cardio',random:random(seed)}),shares=mainWorkShares(workout.main.blocks);
     assert.ok(shares.share<0.5,seed+': supporting work '+shares.supporting+'/'+shares.total);
   }
-  // #402's Normal Cardio preference shifts the draw; seed 63 is the first bounded route with jumping jacks.
-  const fixture=create({duration:20,focus:'cardio',random:random(63)}),shares=mainWorkShares(fixture.main.blocks);
+  // The expanded #405 pool shifts the draw. This witness from seeds 1–160
+  // keeps all three jumping-jack exposures and their 120 seconds of work.
+  const fixture=create({duration:20,focus:'cardio',random:random(85)}),shares=mainWorkShares(fixture.main.blocks);
   const jumpingSteps=fixture.main.blocks.flatMap(block=>GarageFitGenerator.resolveBlockSteps(block)
     .filter(step=>step.kind==='exercise'&&block.exercises[step.exerciseIndex].id==='jumping-jacks'));
   assert.equal(jumpingSteps.length,3);
   assert.equal(shares.supporting,120);
-  assert.equal(shares.total,630);
+  assert.equal(shares.total,620);
   assert.ok(shares.share<0.5);
 });
 

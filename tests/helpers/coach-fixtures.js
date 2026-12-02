@@ -101,10 +101,17 @@ function sessionDraft(overrides) {
   }, overrides);
 }
 
+const METCON_405_IDS=['walkout','pop-squat','lateral-lunge-high-jump','heisman','plyometric-lunge'];
+
+// Keep exact historical counterexamples reproducible as the live exercise pool grows.
+function catalogueBeforeMetcon405(catalogue) {
+  return Object.fromEntries(Object.entries(catalogue).filter(([id])=>!METCON_405_IDS.includes(id)));
+}
+
 // Fixed input for player/protocol characterisation; live AB2 selection is tested separately.
 function catalogueBeforeAB2(catalogue) {
   const added=new Set(['bodyweight-russian-twist','heel-touches','supine-arm-pulses','v-ups','superman']);
-  return JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(catalogue).filter(([id])=>!added.has(id)))));
+  return JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(catalogueBeforeMetcon405(catalogue)).filter(([id])=>!added.has(id)))));
 }
 
 // Restore the approved pre-P1 catalogue for historical policy snapshots only.
@@ -116,7 +123,7 @@ function catalogueBeforePrepP1(catalogue) {
     'wrist-circles','standing-forearm-rotations','standing-thoracic-rotation-with-reach',
     'standing-cross-body-reaches','alternating-overhead-reach-side-shift',
     'seated-spinal-rotation-stretch','supine-knees-to-chest-stretch']);
-  const copy=JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(catalogue).filter(([id])=>!added.has(id)))));
+  const copy=JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(catalogueBeforeMetcon405(catalogue)).filter(([id])=>!added.has(id)))));
   for(const id of ['ankle-circles','kneeling-ankle-rocks','trx-lateral-weight-shift'])copy[id].family=null;
   for(const id of ['quadruped-thoracic-rotation','controlled-shoulder-rotations','side-lying-open-books',
     'seated-thoracic-extension','quadruped-wrist-rocks','four-square-steps']) {
@@ -146,7 +153,7 @@ function catalogueBeforeCD1(catalogue) {
 // Historical metadata input for pre-#407 decision-flow characterisations. Current
 // catalogue behavior is exercised by the live Generator, family and metadata suites.
 function catalogueBeforeMetadata407(catalogue) {
-  const copy=JSON.parse(JSON.stringify(catalogue));
+  const copy=JSON.parse(JSON.stringify(catalogueBeforeMetcon405(catalogue)));
   for(const {id,field,from} of require('./metadata-407-deltas.json'))copy[id][field]=from;
   return copy;
 }
@@ -175,4 +182,4 @@ function catalogueBeforeC1(catalogue) {
   return copy;
 }
 
-module.exports = { programmeState, anchor, prescription, sessionResult, sessionDraft, catalogueBeforeMetadata407, catalogueBeforeAB2, catalogueBeforeCD1, catalogueBeforeC1, catalogueBeforePrepP1 };
+module.exports = { programmeState, anchor, prescription, sessionResult, sessionDraft, METCON_405_IDS, catalogueBeforeMetcon405, catalogueBeforeMetadata407, catalogueBeforeAB2, catalogueBeforeCD1, catalogueBeforeC1, catalogueBeforePrepP1 };

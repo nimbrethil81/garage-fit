@@ -357,7 +357,7 @@ test('C1 accessories reach all four Coach routes without replacing their anchors
   for(const [id,version,expected,anchorIds,seed] of [
     ['general-strength-4w',2,'dumbbell-suitcase-carry',['goblet-squat','dumbbell-floor-press','dumbbell-bent-over-row'],3],
     ['build-arms',1,'bridge-march',['dumbbell-biceps-curl','dumbbell-overhead-triceps-extension'],7],
-    ['tennis-conditioning',8,'plank-arm-reaches',['dumbbell-reverse-lunge','dumbbell-romanian-deadlift','dumbbell-floor-press','dumbbell-bent-over-row'],2],
+    ['tennis-conditioning',8,'plank-arm-reaches',['dumbbell-reverse-lunge','dumbbell-romanian-deadlift','dumbbell-floor-press','dumbbell-bent-over-row'],5],
     ['general-fitness',2,'bridge-march',[],2]
   ]){
     const p=pilot(new Map(),id,version);

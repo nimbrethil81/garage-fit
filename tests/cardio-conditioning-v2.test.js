@@ -258,8 +258,9 @@ test('traditional Hard Cardio does not deliver a Main that equipment setup fitti
   assert.equal(after.suitable,false);assert.ok(after.conditioningShare<G.HARD_CARDIO_POLICY.conditioningShare);
   // Now the same bounded search marks such attempts, keeps searching within its 40 attempts and delivers a
   // Main that still passes the gate after the real setup fitting, deterministically.
+  const counterexample=require('./helpers/coach-fixtures').catalogueBeforeMetcon405(C);
   for(const [equipment,seed] of [[['rings'],8],[['rings','trx','pullup-bar'],18]]){
-    const options={catalogue:C,focus:'cardio',difficulty:'hard',duration:20,equipment},events=[],label=equipment.join('+');
+    const options={catalogue:counterexample,focus:'cardio',difficulty:'hard',duration:20,equipment},events=[],label=equipment.join('+');
     const w=G.generate({...options,random:rng(seed),trace:event=>{if(event.type==='main-attempt'&&event.hardCardio)events.push(event.hardCardio);}});
     assert.ok(events.some(event=>event.suitable&&!event.setupSuitable),label+' reproduces a qualifying Main that setup fitting breaks');
     assert.ok(events.length<=G.HARD_CARDIO_POLICY.maxAttempts,label);

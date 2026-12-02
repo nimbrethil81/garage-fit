@@ -80,24 +80,32 @@ test('tied scores share a rank and weight wherever the catalogue lists them',()=
   for(const id of ['a','b','c','d','e'])for(const counts of results)assert.ok(Math.abs(counts[id]-results[0][id])<=1,id);
 });
 
-test('generated Main uses the scaled window after its filters; Warm-up and Ramp-up keep the fixed one',()=>{
-  const ranks={main:new Set(),warmup:new Set(),rampup:new Set()};
-  let wider=0;
-  for(let seed=1;seed<=8;seed++)G.generate({catalogue,duration:45,focus:['strength','balanced'][seed%2],equipment:GarageFitData.equipment.map(item=>item.id),random:random(seed),trace:event=>{
-    if(event.type!=='pick'||!event.scored)return;
-    ranks[event.phase].add(event.window.ranks);
-    if(event.phase==='main'){
-      // The supporting route's bounded accessory slot spans its whole pool (supporting-route.test.js).
-      assert.equal(event.window.ranks,event.route?Math.max(G.SHORTLIST_SIZE,event.scored.length):G.candidateWindowRanks(event.scored.length));
-      const removed=new Set((event.stages||[]).flatMap(stage=>stage.removed));
-      assert.ok(event.scored.every(entry=>!removed.has(entry.exercise)),'filters run before the window');
-      if(event.window.ranks>G.SHORTLIST_SIZE)wider++;
+test('Main scales its filtered shortlist, Warm-up keeps four ranks and long Ramp-up uses six',()=>{
+  const equipment=GarageFitData.equipment.map(item=>item.id);
+  for(const [duration,rampSlots,rampRanks] of [[30,3,4],[45,4,6]]){
+    const ranks={warmup:new Set(),rampup:new Set()};
+    let mainWidened=false;
+    for(let seed=1;seed<=8;seed++){
+      const workout=G.generate({catalogue,duration,focus:['strength','balanced'][seed%2],equipment,random:random(seed),trace:event=>{
+        if(event.type!=='pick'||!event.scored)return;
+        if(event.phase==='main'){
+          // The supporting route's bounded accessory slot spans its whole filtered pool.
+          assert.equal(event.window.ranks,event.route?Math.max(G.SHORTLIST_SIZE,event.scored.length):G.candidateWindowRanks(event.scored.length));
+          const removed=new Set((event.stages||[]).flatMap(stage=>stage.removed));
+          assert.ok(event.scored.every(entry=>!removed.has(entry.exercise)),'filters run before the window');
+          mainWidened||=event.window.ranks>G.SHORTLIST_SIZE;
+        }else{
+          ranks[event.phase].add(event.window.ranks);
+          assert.equal(event.window.band,event.phase==='rampup'?0:G.SHORTLIST_MARGIN);
+        }
+      }});
+      assert.equal(workout.rampup.exercises.length,rampSlots);
+      assert.deepEqual(G.validatePreparation(workout.warmup,workout.rampup,workout.main.blocks.flatMap(b=>b.exercises)),[]);
     }
-    else assert.equal(event.window.band,event.phase==='rampup'?0:G.SHORTLIST_MARGIN);
-  }});
-  assert.ok(wider>0,'large pools widen the Main window');
-  assert.deepEqual([...ranks.warmup],[G.SHORTLIST_SIZE]);
-  assert.deepEqual([...ranks.rampup],[G.SHORTLIST_SIZE]);
+    assert.ok(mainWidened,'large pools widen the Main window');
+    assert.deepEqual([...ranks.warmup],[4]);
+    assert.deepEqual([...ranks.rampup],[rampRanks]);
+  }
 });
 
 test('constrained catalogues keep the fixed window and still generate',()=>{
