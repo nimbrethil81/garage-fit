@@ -1,6 +1,7 @@
 """Check Library illustrations in local Chromium; physical-device review remains separate.
 Run: python scripts/verify-library-illustrations.py (requires developer Playwright/Chromium).
 """
+import argparse
 import functools
 import http.server
 from preview_server import PreviewHandler
@@ -12,9 +13,12 @@ from datetime import datetime, timezone
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = Path('/tmp/library-illustrations')
-IDS = ['dumbbell-romanian-deadlift', 'dumbbell-lateral-raise', 'trx-reverse-lunge',
-       'trx-row', 'skater-jumps', 'side-plank']
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--output', type=Path, default=Path('/tmp/library-illustrations'))
+OUTPUT = parser.parse_args().output
+IDS = tuple(json.loads((ROOT / 'docs/exercise-artwork/manifest.json').read_text()))
+VIEWPORTS = [(320, 568), (375, 667), (390, 844), (768, 1024), (667, 375)]
+THEMES = ['dark', 'light']
 
 class QuietHandler(PreviewHandler):
     def log_message(self, *args):
@@ -26,8 +30,9 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 try:
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
-        for width, height in [(320, 568), (375, 667), (390, 844), (768, 1024)]:
-            for theme in ['dark', 'light']:
+        files = []
+        for width, height in VIEWPORTS:
+            for theme in THEMES:
                 page = browser.new_page(viewport={'width': width, 'height': height}, color_scheme=theme)
                 page.goto(f'http://127.0.0.1:{server.server_port}/index.html')
                 for exercise_id in IDS:
@@ -37,11 +42,17 @@ try:
                     assert page.locator('#exerciseDetail').evaluate('e=>e.scrollWidth<=e.clientWidth'), (width, exercise_id)
                     image = page.locator('#libraryDetailIllustration img')
                     assert image.evaluate('e=>e.naturalWidth>0&&getComputedStyle(e).objectFit==="contain"')
+                    assert image.evaluate('''e=>Math.abs(e.clientWidth - e.clientHeight * e.naturalWidth / e.naturalHeight) < 2
+                        && getComputedStyle(e.parentElement).backgroundColor === 'rgb(38, 50, 56)' ''')
+                    if width > height:
+                        image.scroll_into_view_if_needed()
                     for selector in ['#libraryDetailInstruction', '#libraryDetailIllustration']:
                         box = page.locator(selector).bounding_box()
                         assert box['x'] >= 0 and box['x']+box['width'] <= width, (width, exercise_id, box)
                         assert box['y'] >= 0 and box['y']+box['height'] <= height, (height, exercise_id, box)
-                    page.screenshot(path=str(OUTPUT / f'{width}-{theme}-{exercise_id}.png'))
+                    filename = f'{width}x{height}-{theme}-{exercise_id}.png'
+                    page.screenshot(path=str(OUTPUT / filename))
+                    files.append(filename)
                 # A failed request must leave the text and Back action usable.
                 page.route('**/assets/exercises/trx-row.webp', lambda route: route.abort())
                 page.evaluate("openExerciseDetail('trx-row')")
@@ -53,17 +64,16 @@ try:
                 page.evaluate("openExerciseDetail('air-squat')")
                 assert page.locator('#libraryDetailIllustration').is_hidden()
                 page.close()
-                print(width, height, theme, 'six images, containment, instruction, failed load and Back passed')
+                print(width, height, theme, f'{len(IDS)} images, containment, instruction, failed load and Back passed', flush=True)
         browser.close()
-        files = sorted(OUTPUT.glob('*.png'))
-        assert len(files) == 48
+        assert len(files) == len(set(files)) == len(IDS) * len(VIEWPORTS) * len(THEMES)
         (OUTPUT / 'manifest.json').write_text(json.dumps({
-            'app': 'GarageFit', 'scope': 'exercise-library-illustrations',
+            'app': 'PickSetGo', 'scope': 'exercise-library-illustrations',
             'captured_at': datetime.now(timezone.utc).isoformat(),
             'source_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
             'source_reference': subprocess.check_output(['git', 'branch', '--show-current'], cwd=ROOT, text=True).strip(),
             'working_tree_dirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip()),
-            'screenshots': [f.name for f in files], 'result': 'passed',
+            'screenshots': sorted(files), 'result': 'passed',
             'note': 'Local Chromium emulation; not physical-device validation.'
         }, indent=2) + '\n')
 finally:

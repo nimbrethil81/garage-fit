@@ -1845,12 +1845,21 @@
   root.GarageFitData.historicalExerciseDefinitions = freezeDefinition(historicalExerciseDefinitions);
   root.GarageFitData.exerciseCatalogueVersion = 2;
 
-  const ILLUSTRATED_EXERCISES = new Set(['dumbbell-romanian-deadlift','dumbbell-lateral-raise',
-    'trx-reverse-lunge','trx-row','skater-jumps','side-plank']);
+  const ILLUSTRATION_RATIOS = new Map([
+    ...['dumbbell-romanian-deadlift','dumbbell-lateral-raise','trx-reverse-lunge',
+      'trx-row','skater-jumps','side-plank'].map(id => [id, 1448 / 1086]),
+    ...['supine-heel-slides','standing-knee-curls','seated-knee-extensions','shallow-knee-bends',
+      'bent-knee-fallout','heel-toe-rocks','body-hoops','wall-ankle-dorsiflexion-rocks',
+      'ankle-circles','open-close-gates','step-jacks','forward-back-aerobic-steps',
+      'standing-side-bends','body-twists','alternating-hamstring-curl-steps',
+      'standing-thoracic-rotation-with-reach','standing-wall-slides','controlled-shoulder-rotations']
+      .map(id => [id, 1122 / 1402])
+  ]);
+  root.GarageFitData.exerciseIllustrationRatio = id => ILLUSTRATION_RATIOS.get(id) ?? null;
   // Optional presentation only. Consumers must hide failed images and keep text usable.
   root.GarageFitData.exerciseIllustration = id => {
     const exercise = Object.prototype.hasOwnProperty.call(exercises, id) ? exercises[id] : null;
-    return exercise && ILLUSTRATED_EXERCISES.has(exercise.id) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(exercise.id)
+    return exercise && ILLUSTRATION_RATIOS.has(exercise.id) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(exercise.id)
       ? 'assets/exercises/'+exercise.id+'.webp' : null;
   };
 })(window);

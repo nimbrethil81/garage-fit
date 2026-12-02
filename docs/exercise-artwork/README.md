@@ -3,7 +3,11 @@
 Use `GarageFitData.exerciseIllustration(id)` to resolve an opted-in canonical ID to
 `assets/exercises/<canonical-id>.webp`. Unknown and unillustrated IDs return null.
 Keep the whole composition with contain sizing. A failed image keeps instructions,
-speech and playback usable. Source PNGs and the roster JPEG here are authoring
+speech and playback usable. Generator and Coach previews request artwork on the
+first opening of each How to do it disclosure. Reopening the same row reuses its
+image. Both players load only the current exercise's image without waiting for it,
+and Exercise Library loads only the selected detail image. Requests use ordinary
+browser caching. Source PNGs and the roster JPEG here are authoring
 references. Keep their paths and the runtime WebPs stable.
 
 [`manifest.json`](manifest.json) records source archives, the exact file hashes and
@@ -15,9 +19,22 @@ Those pairs remain 1448×1086 with exact alpha, without cropping, resizing or ba
 removal. The earlier JPEG-derived files are superseded. Retain every manifest-referenced
 source and shipped asset.
 
+The 18 warm-up pairs in #440 use the owner-approved final PNGs and lossless WebPs
+at 1122 × 1402. The owner confirmed that they were generated in ChatGPT using the
+owner's ChatGPT-generated roster and approved their integration. The approved
+artwork manifest supplied the per-file hashes. Both files for `heel-toe-rocks`
+use the canonical ID in the repository and retain their original bytes.
+
+Keep runtime WebPs at or below 1,000,000 bytes and PNG masters at or below
+2,000,000 bytes. New lossless WebPs preserve the master alpha and RGB wherever
+alpha is nonzero. Display each image at its native aspect ratio on the dark
+artwork background in both themes. Scale to the available width and height,
+keeping the full composition. Players keep the timer and controls visible and
+show text when there is insufficient room for artwork.
+
 Run `node --test tests/exercise-illustrations.test.js` for paths, associations, headers
 and size bounds. Run `python3 scripts/verify-exercise-artwork.py` with Pillow for
-decode, dimensions and PNG/WebP alpha. Review approved artwork at real display size
+decode, dimensions, PNG/WebP alpha and visible RGB for the warm-up pairs. Review approved artwork at real display size
 in both appearance modes and update the manifest and existing fixture for an
 authorised asset change.
 

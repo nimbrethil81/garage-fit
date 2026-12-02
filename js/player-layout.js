@@ -114,9 +114,12 @@
           const shown=[...instruction.querySelectorAll('.player-detail-content>p')].filter(p=>p.getClientRects().length);
           const textHeight=shown.length?shown.at(-1).getBoundingClientRect().bottom-shown[0].getBoundingClientRect().top:0;
           const available=content.clientHeight-textHeight-32;
-          const width=Math.min(content.clientWidth-8,320,available*4/3);
-          const show=region.datasetReady && width>=160;
-          region.style.width=Math.max(0,width)+'px';
+          const availableWidth=Math.min(content.clientWidth-8,320);
+          const show=region.datasetReady && availableWidth>=160 && available>=120;
+          if(show){
+            const ratio=Number(region.style.getPropertyValue('--illustration-ratio'));
+            region.style.width=Math.min(availableWidth,available*ratio)+'px';
+          }
           region.classList.toggle('hidden',!show);
         }
         observeMutations();

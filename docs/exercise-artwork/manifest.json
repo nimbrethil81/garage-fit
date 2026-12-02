@@ -58,5 +58,185 @@
       "path": "docs/exercise-artwork/references/trx-row.png",
       "sha256": "222a89a77e79fa562db666747dec9fd1c6bcdd3da6e8ed4b31645f350b09913c"
     }
+  },
+  "supine-heel-slides": {
+    "png": {
+      "path": "docs/exercise-artwork/references/supine-heel-slides.png",
+      "sha256": "8c7aae144e60c66bbda737b70f9230b6d651967b825d77f0df24d2ed86d578f8"
+    },
+    "webp": {
+      "path": "assets/exercises/supine-heel-slides.webp",
+      "sha256": "a8e11f03ddade6584da6f9a3e5c9bc1f213877c18b33adc10f8391d313cb354b"
+    }
+  },
+  "standing-knee-curls": {
+    "png": {
+      "path": "docs/exercise-artwork/references/standing-knee-curls.png",
+      "sha256": "9fd01a8338684669e395f0ff54911d8b81ac417dc3fda6b234790600fd2c28e6"
+    },
+    "webp": {
+      "path": "assets/exercises/standing-knee-curls.webp",
+      "sha256": "122ad684a82d35b2ba74d7065c20a35582eb2829ab1b3d7ecb849d71e43b07b9"
+    }
+  },
+  "seated-knee-extensions": {
+    "png": {
+      "path": "docs/exercise-artwork/references/seated-knee-extensions.png",
+      "sha256": "7008bdabb0927961ad8c5810b68e17c3fb204dc38fc271c41343f2f0fac7d242"
+    },
+    "webp": {
+      "path": "assets/exercises/seated-knee-extensions.webp",
+      "sha256": "bb30bf934e3bc71aaa9e4595fe9f49271d041838e8cc07f145cc71c5b6592182"
+    }
+  },
+  "shallow-knee-bends": {
+    "png": {
+      "path": "docs/exercise-artwork/references/shallow-knee-bends.png",
+      "sha256": "97eb317530e54ee5084e70810f04ad8bcc5a8fb9039d78a51e16735ebeeb884b"
+    },
+    "webp": {
+      "path": "assets/exercises/shallow-knee-bends.webp",
+      "sha256": "8a75c0be09d57479351f099c4cd7275bcea72281cb5e8423f3fc84222c189807"
+    }
+  },
+  "bent-knee-fallout": {
+    "png": {
+      "path": "docs/exercise-artwork/references/bent-knee-fallout.png",
+      "sha256": "3a4e5279dc57225f7579436f60e802ed72a7c47b9dcaf8328a68fa908cf438c5"
+    },
+    "webp": {
+      "path": "assets/exercises/bent-knee-fallout.webp",
+      "sha256": "75d2200aa48a34d4e56a22d2f44a0cff9c1e2cdc2099624325fc08cfa331631f"
+    }
+  },
+  "heel-toe-rocks": {
+    "png": {
+      "path": "docs/exercise-artwork/references/heel-toe-rocks.png",
+      "sha256": "a9e83d42018e56040cacf638b2d15ff7ba8b3068c5d05f3dcbaa0b6c6587f3e9"
+    },
+    "webp": {
+      "path": "assets/exercises/heel-toe-rocks.webp",
+      "sha256": "34d96db3dd0b82d9303a67417a714b9b92f7df6f42ab9882c0c8af5704ff8c23"
+    }
+  },
+  "body-hoops": {
+    "png": {
+      "path": "docs/exercise-artwork/references/body-hoops.png",
+      "sha256": "85a7dee492ddf0c6461d3d08292ad744293c544d240ea159f2dd4f14d2eb69c6"
+    },
+    "webp": {
+      "path": "assets/exercises/body-hoops.webp",
+      "sha256": "e7a0dfaac6c56c89e30126ed49850faa4471604e866530879a7dc7d055ffe437"
+    }
+  },
+  "wall-ankle-dorsiflexion-rocks": {
+    "png": {
+      "path": "docs/exercise-artwork/references/wall-ankle-dorsiflexion-rocks.png",
+      "sha256": "5c33ca68c986f4a5cafb8ea5f09a40ca4d1e1fa56bc605c3765528d2866ddd7f"
+    },
+    "webp": {
+      "path": "assets/exercises/wall-ankle-dorsiflexion-rocks.webp",
+      "sha256": "3c3cf16cf193b719690a6d9452d19aac179540fc32088b231c8dbff7fe34d81a"
+    }
+  },
+  "ankle-circles": {
+    "png": {
+      "path": "docs/exercise-artwork/references/ankle-circles.png",
+      "sha256": "c1db380adf9e54832f33265b4bc42fd0c9165cf8cfc10402a1f0e1f2b3590dc4"
+    },
+    "webp": {
+      "path": "assets/exercises/ankle-circles.webp",
+      "sha256": "c4bcc90668b7d2b2f416f03a5ff41f84d3f15302221be24b0487cc0ab896c711"
+    }
+  },
+  "open-close-gates": {
+    "png": {
+      "path": "docs/exercise-artwork/references/open-close-gates.png",
+      "sha256": "23b54c6ecdb1a1aecd47c28f3a1b3c5f50cfe85692a2194eabdbe03a8037e69f"
+    },
+    "webp": {
+      "path": "assets/exercises/open-close-gates.webp",
+      "sha256": "6ebade9d16fec4f8b41ba2df42f825446cf09c4445de528b43ca25826e775b8c"
+    }
+  },
+  "step-jacks": {
+    "png": {
+      "path": "docs/exercise-artwork/references/step-jacks.png",
+      "sha256": "1efc97e39df7178e9115b3435437b0364c19a9cba576e6e0c384e1b1379bbf6b"
+    },
+    "webp": {
+      "path": "assets/exercises/step-jacks.webp",
+      "sha256": "a475be57153b803c951b1cbd984621e453a6ff26f2bbe8594604e10c9e1a651b"
+    }
+  },
+  "forward-back-aerobic-steps": {
+    "png": {
+      "path": "docs/exercise-artwork/references/forward-back-aerobic-steps.png",
+      "sha256": "572ceac35bf729124fb0194a215cb75d0030d5598d631774b322ea5df3a611e9"
+    },
+    "webp": {
+      "path": "assets/exercises/forward-back-aerobic-steps.webp",
+      "sha256": "ef2717dccb659a062fc50831e3be6899caf41f83fc748dff3d485a8324154ddf"
+    }
+  },
+  "standing-side-bends": {
+    "png": {
+      "path": "docs/exercise-artwork/references/standing-side-bends.png",
+      "sha256": "a78bb6c8e0664c3304c543fcf7b080bf3d11136287c14ee386839c62d178c43c"
+    },
+    "webp": {
+      "path": "assets/exercises/standing-side-bends.webp",
+      "sha256": "4c476e1ab1c21215f9141deffae407c1eaf05c53628cd263ca3448b9eb40ea12"
+    }
+  },
+  "body-twists": {
+    "png": {
+      "path": "docs/exercise-artwork/references/body-twists.png",
+      "sha256": "92f96a684fd550412a324b211b100025fdea18d3230fc27fe72868d940a052fe"
+    },
+    "webp": {
+      "path": "assets/exercises/body-twists.webp",
+      "sha256": "e0f3067588758ae565a72539e726d39f44e5161467b1eb9022c51637c456ea4b"
+    }
+  },
+  "alternating-hamstring-curl-steps": {
+    "png": {
+      "path": "docs/exercise-artwork/references/alternating-hamstring-curl-steps.png",
+      "sha256": "a948da9decabf6bba831d0278c0036aecea823f579c257c1d9febef5ffa0490c"
+    },
+    "webp": {
+      "path": "assets/exercises/alternating-hamstring-curl-steps.webp",
+      "sha256": "7880818205bb8b48fd4c8c4fc4ac6d71d755d0cdd189440f465167c5179e6043"
+    }
+  },
+  "standing-thoracic-rotation-with-reach": {
+    "png": {
+      "path": "docs/exercise-artwork/references/standing-thoracic-rotation-with-reach.png",
+      "sha256": "c189db12d82e1943c3bd3a27543a8a5de73d0717c04f095a90f877c4514f1710"
+    },
+    "webp": {
+      "path": "assets/exercises/standing-thoracic-rotation-with-reach.webp",
+      "sha256": "5bfa291003b6208b00729acc085570f072f5b77631b8ac4639ec1a37048009be"
+    }
+  },
+  "standing-wall-slides": {
+    "png": {
+      "path": "docs/exercise-artwork/references/standing-wall-slides.png",
+      "sha256": "c9e00f577d1e53a695bca64f11b9f53af5b25e8d3efea9141b955dd4a796fda2"
+    },
+    "webp": {
+      "path": "assets/exercises/standing-wall-slides.webp",
+      "sha256": "af88475eef8569e63b560386f61ce72ff700742ccf6bd1ecf15db578d116761f"
+    }
+  },
+  "controlled-shoulder-rotations": {
+    "png": {
+      "path": "docs/exercise-artwork/references/controlled-shoulder-rotations.png",
+      "sha256": "06a372a1e7c90f83127e37f9a7923517b56646951670477dc8ba674d8151e528"
+    },
+    "webp": {
+      "path": "assets/exercises/controlled-shoulder-rotations.webp",
+      "sha256": "322c4d9d49d2988af473bc54d4f97674347b7fce3d19077692a0574f52da4323"
+    }
   }
 }

@@ -54,7 +54,7 @@ layout: null
   .info-detail .page-header h1{min-width:0;overflow-wrap:anywhere;font-size:clamp(22px,7vw,32px);line-height:1.15}.library-entry{width:100%;min-height:58px;border:0;border-radius:14px;background:var(--card);color:var(--card-text);padding:16px;text-align:left;font-weight:850;font-size:16px}
   #more>.library-entry+.library-entry{margin-top:10px}.share-entry{display:flex;align-items:center;justify-content:space-between;gap:12px}.share-icon{flex:none;width:22px;height:22px}.share-fallback{margin-top:10px}.share-fallback[hidden]{display:none}.share-fallback p{margin:0;color:var(--text-muted);font-size:14px;line-height:1.5;overflow-wrap:anywhere}.share-invitation{margin:10px 0;padding:16px;border-radius:14px;background:var(--surface);color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:14px;line-height:1.5;user-select:text;-webkit-user-select:text}.share-fallback .share-status:not(:empty){margin-top:10px;color:var(--text)}#spokenCues .library-controls{grid-template-columns:minmax(0,1fr)}#spokenCues .ctrl-btn{flex:none;width:100%;min-height:54px;margin-top:12px}
   .library-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:16px}.library-controls label{display:flex;flex-direction:column;gap:6px;color:var(--text-muted);font-size:12px;font-weight:750}.library-controls input,.library-controls select{width:100%;min-width:0;border:1px solid var(--surface-2);border-radius:10px;background:var(--surface);color:var(--text);padding:12px;font:inherit;font-size:16px}
-  .library-illustration{width:min(100%,calc(min(36vh,320px) * 4 / 3));aspect-ratio:4/3;margin-top:12px;background:#263238;border-radius:12px;overflow:hidden}.library-illustration img{display:block;width:100%;height:100%;object-fit:contain;padding:12px;box-sizing:border-box}
+  .library-illustration{width:min(100%,calc(min(36vh,320px) * var(--illustration-ratio)));aspect-ratio:var(--illustration-ratio);margin-top:12px;background:#263238;border-radius:12px;overflow:hidden}.library-illustration img{display:block;width:100%;height:100%;object-fit:contain;padding:12px;box-sizing:border-box}
   .library-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.library-row{width:100%;min-height:58px;border:0;border-radius:12px;background:var(--card);color:var(--card-text);padding:12px 15px;text-align:left;display:flex;flex-direction:row;align-items:center;gap:12px}.library-row strong{font-size:15px;line-height:1.3;min-width:0;overflow-wrap:anywhere}.equipment-icon{flex:0 0 32px;width:32px;display:inline-flex;align-items:center;justify-content:center}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.library-empty{color:var(--text-muted)}.library-detail-section{margin:0 0 22px}.library-detail-section h2{font-size:14px;color:var(--rest);margin:0 0 7px}.library-detail-section p{line-height:1.5;margin:0;overflow-wrap:anywhere}
   .home-header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:5px 0 24px}
   .home-intro{margin:0 0 17px}.screen-title{font-size:34px;line-height:1;font-weight:900;letter-spacing:-.04em}.home-intro h1{margin:0}.title-phrase{white-space:nowrap}.home-title{margin-bottom:16px}
@@ -846,6 +846,7 @@ function setInstructionImage(id,exercise){
   region.innerHTML='';region.classList.add('hidden');region.classList.remove('image-ready');region.datasetReady=false;
   const source=exercise&&GarageFitData.exerciseIllustration(exercise.id);
   if(!source)return;
+  region.setAttribute('style','--illustration-ratio:'+GarageFitData.exerciseIllustrationRatio(exercise.id));
   const image=document.createElement('img');
   image.setAttribute('alt','');image.setAttribute('aria-hidden','true');
   image.onload=()=>{if(region.children[0]===image){region.datasetReady=true;region.classList.add('image-ready')}};
@@ -968,6 +969,7 @@ function renderLibraryIllustration(id){
   region.innerHTML='';
   const source=GarageFitData.exerciseIllustration(id);
   if(!source)return;
+  region.setAttribute('style','--illustration-ratio:'+GarageFitData.exerciseIllustrationRatio(id));
   const image=document.createElement('img');
   libraryDetailImage=image;
   // The adjacent canonical instruction describes the same movement. Keep artwork passive.
