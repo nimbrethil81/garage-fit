@@ -211,6 +211,8 @@ test('swaps reject incompatible-only replacements, can keep other kit, and prote
 // #402 re-pinned trx+pullup-bar+kettlebell 20 Cardio only: its Normal Cardio preference now ranks a
 // more demanding attempt (demand 3.20 → 3.64, conditioning 38% → 54%); RNG draws are unchanged.
 // #397 re-pinned cool-down exercise selection and ordering with the same doses and RNG draws.
+// #405 re-pins only the six changed four-slot Ramp-up plans. RNG draws, total estimates,
+// Warm-up, Main and Cool-down match the former policy on the same inputs.
 test('no-ring plans, estimates and random consumption match the pinned no-ring baseline',()=>{
   // Preserve the original data input as well as the no-ring algorithm contract;
   // current metadata and setup validity are covered by the live-catalogue tests.

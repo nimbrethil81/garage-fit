@@ -255,11 +255,12 @@ test('Hard Cardio fails honestly for intensity-infeasible pools and still builds
 });
 
 test('#407 Hard Cardio recovery closes repeated blocks safely within the existing attempt bound',()=>{
+  const counterexample=require('./helpers/coach-fixtures').catalogueBeforeMetcon405(catalogue);
   const cases=[[10,169],[15,333],[15,386],[30,242],[30,295],[45,98],[45,257],[45,416]];
   let closingRecoveries=0;
   for(const [duration,seed] of cases){
     let attempts=0;
-    const options={catalogue,duration,focus:'cardio',difficulty:'hard',equipment:[]};
+    const options={catalogue:counterexample,duration,focus:'cardio',difficulty:'hard',equipment:[]};
     const workout=G.generate({...options,random:random(seed),trace:event=>{
       if(event.type==='main-attempt')attempts++;
       if(event.type==='pick'&&event.stages?.some(stage=>stage.label==='cardio-repeat-impact-recovery')){

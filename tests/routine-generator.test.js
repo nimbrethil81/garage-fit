@@ -18,15 +18,15 @@ function random(seed) { return () => { seed=(seed*1664525+1013904223)>>>0; retur
 const routine = (kind, variant, seed, extra) => R.generateRoutine(Object.assign({kind, variant, catalogue, equipment:KIT, random:random(seed)}, extra));
 // These are the preceding three genuinely generated sessions; recency gives the denser core pool its own route.
 const TABLETOP_ROUTES={
-  bodyweight:{seed:2345242951,recentHistory:[
-    ["seated-knee-extensions","standing-side-bends","standing-wall-slides","step-jacks","wall-push-up-plus","alternating-straight-punches","standing-hinge-and-reach","alternating-overhead-reach-side-shift","air-squat"],
-    ["quadruped-thoracic-rotation","standing-knee-curls","body-hoops","shoulder-rolls","heel-toe-rocks","controlled-shoulder-rotations","standing-forearm-rotations","jumping-jacks"],
-    ["supine-heel-slides","quadruped-wrist-rocks","bent-knee-fallout","standing-thoracic-rotation-with-reach","wall-ankle-dorsiflexion-rocks","side-step-touches","trx-lateral-weight-shift","trx-squat-overhead"],
+  bodyweight:{seed:3141378234,recentHistory:[
+    ["quadruped-wrist-rocks","seated-knee-extensions","body-twists","controlled-shoulder-rotations","ankle-alphabet","alternating-straight-punches","standing-lateral-weight-shifts","bum-kicks"],
+    ["seated-knee-extensions","standing-forearm-rotations","arm-circles-backwards","alternating-overhead-reach-side-shift","power-march","four-square-steps","side-step-touches","leg-swings-side","bum-kicks"],
+    ["side-lying-open-books","standing-knee-curls","standing-side-bends","body-hoops","tandem-step-and-hold","walkout","calf-raises","alternating-hamstring-curl-steps","air-squat"],
   ]},
-  equipment:{seed:887559150,recentHistory:[
-    ["standing-knee-curls","controlled-shoulder-rotations","standing-side-bends","wall-ankle-dorsiflexion-rocks","alternating-straight-punches","leg-swings-forward-back","hangout-pullup-bar","jumping-jacks"],
-    ["seated-knee-extensions","shoulder-rolls","ankle-circles","standing-thoracic-rotation-with-reach","arm-circles-backwards","four-square-steps","standing-hinge-and-reach","trx-lateral-weight-shift","trx-squat-overhead"],
-    ["quadruped-thoracic-rotation","standing-knee-curls","standing-forearm-rotations","body-twists","standing-wall-slides","wrist-circles","power-march","forward-back-aerobic-steps","jumping-jacks"],
+  equipment:{seed:3388970315,recentHistory:[
+    ["standing-knee-curls","controlled-shoulder-rotations","wrist-circles","knee-to-opposite-elbow","alternating-overhead-reach-side-shift","shallow-knee-bends","split-stance-step-switches","side-step-touches","jumping-jacks"],
+    ["quadruped-wrist-rocks","seated-knee-extensions","wall-ankle-dorsiflexion-rocks","standing-hinge-and-reach","forward-back-aerobic-steps","calf-raises","hangout-pullup-bar","jumping-jacks"],
+    ["standing-knee-curls","body-twists","arm-circles-forwards","standing-forearm-rotations","tandem-step-and-hold","walkout","standing-lateral-weight-shifts","alternating-hamstring-curl-steps","trx-squat-overhead"],
   ]},
 };
 const exercisesOf = item => item.exercises.map(entry => catalogue[entry.id]);
@@ -136,7 +136,11 @@ test('every eligible exercise is reachable in its routine within a bounded deter
     if(kind==='warmup'){
       const context=TABLETOP_ROUTES[variant];
       routine(kind,variant,context.seed,{recentHistory:context.recentHistory}).exercises.forEach(entry=>seen.add(entry.id));
-      if(variant==='equipment')for(const seed of [2722954,3456057])routine(kind,variant,seed,{recentHistory:[]}).exercises.forEach(entry=>seen.add(entry.id));
+      if(variant==='equipment')for(const seed of [2722954,3456057,9]){
+        const item=routine(kind,variant,seed,{recentHistory:[]});
+        assert.deepEqual(R.validateRoutine(item,catalogue),[]);
+        item.exercises.forEach(entry=>seen.add(entry.id));
+      }
     }
     const eligible = Object.values(catalogue).filter(ex => G.generatedPhaseEligible(ex, kind, owned) && (kind!=='warmup' || ex.prepFatigue<=2)).map(ex => ex.id);
     assert.deepEqual(eligible.filter(id => !seen.has(id)), [], kind+'/'+variant);
@@ -345,7 +349,7 @@ test('C1 gentle preparation also reaches five-minute Prep & Recover without beco
 });
 
 test('Athletic v5 light standing preparation reaches Prep & Recover without adding recovery or floor work',()=>{
-  for(const [id,seed] of [['tandem-step-and-hold',62],['split-stance-step-switches',58]]) {
+  for(const [id,seed] of [['tandem-step-and-hold',8],['split-stance-step-switches',35]]) {
     const item=routine('warmup','bodyweight',seed,{equipment:[]});
     assert.ok(item.exercises.some(ex=>ex.id===id),id);assert.deepEqual(R.validateRoutine(item,catalogue),[]);
     assert.equal(item.estimatedSeconds,300);assert.equal(catalogue[id].cooldown||catalogue[id].rampup,false,id);

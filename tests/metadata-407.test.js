@@ -2,13 +2,14 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
 const {loadAppContext}=require('./helpers/app-context');
+const {METCON_405_IDS,catalogueBeforeMetcon405}=require('./helpers/coach-fixtures');
 const deltas=require('./helpers/metadata-407-deltas.json');
 const copy=x=>JSON.parse(JSON.stringify(x));
 function rng(seed){return()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};}
 const equipment=['dumbbells','kettlebell','pullup-bar','trx','rings','barbell','bench','box','bands'];
 function setup(){const app=loadAppContext(new Map(),{rampupUi:true});return {app,G:app.GarageFitGenerator,C:app.GarageFitData.exercises,H:app.GarageFitData.historicalExerciseDefinitions};}
 function historical(s,options,seed=31){
-  const old={...s.C,...s.H};s.app.GarageFitData.exercises=old;
+  const old={...catalogueBeforeMetcon405(s.C),...s.H};s.app.GarageFitData.exercises=old;
   try{
     const workout=s.G.generate({...options,catalogue:old,equipment,random:rng(seed)});
     delete workout.exerciseCatalogueVersion;
@@ -18,7 +19,12 @@ function historical(s,options,seed=31){
   }finally{s.app.GarageFitData.exercises=s.C;}
 }
 test('#407 has exactly 73 approved deltas and preserves every other catalogue field',()=>{
-  const {C,H}=setup(),before=copy(C);
+  const {C,H}=setup(),before=copy(catalogueBeforeMetcon405(C));
+  // #405 postdates the frozen catalogue. Any other addition or historical drift still changes the hash.
+  for(const id of METCON_405_IDS){
+    assert.ok(Object.hasOwn(C,id),id);
+    assert.ok(!Object.hasOwn(H,id),id);
+  }
   assert.equal(deltas.length,73);assert.equal(Object.keys(H).length,67);
   for(const {id,field,from,to} of deltas){assert.equal(C[id][field],to);assert.equal(H[id][field],from);before[id][field]=from;}
   assert.equal(crypto.createHash('sha256').update(JSON.stringify(before)).digest('hex'),'2427a6f6a90182d0e650cb20a9967ccef8ef4d5afce23a18c2e46a7a97e2a462');

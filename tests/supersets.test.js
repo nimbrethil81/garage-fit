@@ -237,7 +237,8 @@ test('paired-set dominance still fails above the approved duration or variety bo
 });
 
 test('seed 267 recovers from cumulative five-set pair dominance without a tiny-loop substitute',()=>{
-  const generate=()=>G.generate({catalogue,duration:45,focus:'balanced',equipment:kits[2],random:random(267)});
+  const counterexample=require('./helpers/coach-fixtures').catalogueBeforeMetcon405(catalogue);
+  const generate=()=>G.generate({catalogue:counterexample,duration:45,focus:'balanced',equipment:kits[2],random:random(267)});
   const workout=generate(),blocks=workout.main.blocks;
   const pairedSeconds=blocks.filter(block=>block.protocol==='paired_sets'&&G.blockRepeatCount(block)>=5)
     .reduce((sum,block)=>sum+G.estimateBlockDuration(block),0);

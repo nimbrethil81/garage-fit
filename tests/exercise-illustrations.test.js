@@ -13,7 +13,8 @@ const ids = [
   'bent-knee-fallout','heel-toe-rocks','body-hoops','wall-ankle-dorsiflexion-rocks',
   'ankle-circles','open-close-gates','step-jacks','forward-back-aerobic-steps',
   'standing-side-bends','body-twists','alternating-hamstring-curl-steps',
-  'standing-thoracic-rotation-with-reach','standing-wall-slides','controlled-shoulder-rotations'
+  'standing-thoracic-rotation-with-reach','standing-wall-slides','controlled-shoulder-rotations',
+  'walkout','pop-squat','lateral-lunge-high-jump','heisman','plyometric-lunge'
 ].sort();
 const base = path.join(__dirname, '..');
 const manifest = require('../docs/exercise-artwork/manifest.json');

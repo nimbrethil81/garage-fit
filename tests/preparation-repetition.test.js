@@ -109,19 +109,12 @@ test('Ramp-up generation still succeeds normally when nothing in Warm-up overlap
   assert.ok(workout.rampup.exercises.length > 0);
 });
 
-test('FINAL-REC1 repairs excessive Ramp-up intensity drops without changing doses or determinism',()=>{
+test('FINAL-REC1 original workout contexts still produce valid, deterministic full Ramp-ups',()=>{
   const G=GarageFitGenerator,audit=require('../scripts/audit-exercise-reachability');
+  const historical=require('./helpers/coach-fixtures').catalogueBeforeMetcon405(catalogue);
   for(const [equipment,difficulty,seed] of [[['bench','box'],'normal',388386366],[[],'easy',924399868]]){
-    const options={catalogue,equipment,difficulty,duration:45,focus:'balanced',bodyFocus:'core'};
-    let attempts=0,filtered=0;
-    const workout=G.generate({...options,random:random(seed),trace:event=>{
-      if(event.type==='rampup-attempt')attempts++;
-      if(event.type==='pick'&&event.phase==='rampup'&&event.stages.some(stage=>stage.label==='intensity-progression')){
-        assert.ok(attempts>=8,'valid original search is preserved before recovery');filtered++;
-      }
-    }});
-    assert.ok(attempts>8&&attempts<=16,'bounded recovery is exercised');
-    assert.ok(filtered>0,'progression is enforced before scoring');
+    const options={catalogue:historical,equipment,difficulty,duration:45,focus:'balanced',bodyFocus:'core'};
+    const workout=G.generate({...options,random:random(seed)});
     assert.equal(workout.rampup.exercises.length,4);
     assert.deepEqual(G.validatePreparation(workout.warmup,workout.rampup,workout.main.blocks.flatMap(b=>b.exercises)),[]);
     audit.validateAuditWorkout(workout,options,G);
@@ -129,6 +122,33 @@ test('FINAL-REC1 repairs excessive Ramp-up intensity drops without changing dose
     const again=G.generate({...options,random:random(seed)});
     for(const section of ['main','warmup','rampup','cooldown'])assert.deepEqual(again[section],workout[section]);
   }
+});
+
+test('FINAL-REC1 repairs excessive drops with bounded recovery and preserves timed doses',()=>{
+  const G=GarageFitGenerator,audit=require('../scripts/audit-exercise-reachability');
+  const pool=Object.fromEntries(Object.entries(catalogue).map(([id,exercise])=>[
+    id,{...exercise,rampup:false,rampupPrescription:null,rampupEstimatedSeconds:null}
+  ]));
+  for(const prepIntensity of [1,2,3,4]){
+    const id='ramp-progression-'+prepIntensity;
+    pool[id]=syntheticRampExercise(id,{prepIntensity,instruction:'Move with control.'});
+  }
+  const options={catalogue:pool,equipment:[],difficulty:'normal',duration:45,focus:'balanced',bodyFocus:'core',random:zero};
+  let attempts=0,filtered=0;
+  const workout=G.generate({...options,trace:event=>{
+    if(event.type==='rampup-attempt')attempts++;
+    if(event.type==='pick'&&event.phase==='rampup'&&event.stages.some(stage=>stage.label==='intensity-progression')){
+      assert.ok(attempts>=8,'the original search runs before recovery');
+      filtered++;
+    }
+  }});
+  assert.ok(attempts>8&&attempts<=16,'bounded recovery is exercised');
+  assert.ok(filtered>0,'progression is enforced before scoring');
+  assert.equal(workout.rampup.exercises.length,4);
+  audit.validateAuditWorkout(workout,options,G);
+  assert.deepEqual(G.validatePreparation(workout.warmup,workout.rampup,workout.main.blocks.flatMap(b=>b.exercises)),[]);
+  const again=G.generate(options);
+  for(const section of ['main','warmup','rampup','cooldown'])assert.deepEqual(again[section],workout[section]);
 });
 
 test('a constrained valid ordering is recovered even when every greedy prefix is stranded',()=>{

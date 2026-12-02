@@ -190,7 +190,8 @@ test('swaps keep the workout body focus', () => {
 });
 
 test('GF-META-R1 rejects the seed 569 five-Lower attempt without changing the two-credit policy or historical validation',()=>{
-  const attempts=[],workout=G.generate({catalogue,duration:20,focus:'balanced',bodyFocus:'lower',difficulty:'normal',equipment:['dumbbells'],random:random(569),
+  const counterexample=require('./helpers/coach-fixtures').catalogueBeforeMetcon405(catalogue);
+  const attempts=[],workout=G.generate({catalogue:counterexample,duration:20,focus:'balanced',bodyFocus:'lower',difficulty:'normal',equipment:['dumbbells'],random:random(569),
     trace:event=>{if(event.type==='main-attempt')attempts.push(event);}});
   assert.ok(attempts.some(event=>event.issues.includes('main:body-focus-run')),'reported invalid candidate is rejected');
   let run=0;for(const ex of mainOf(workout)){run=ex.bodyFocus==='lower'?run+1:0;assert.ok(run<=4);}

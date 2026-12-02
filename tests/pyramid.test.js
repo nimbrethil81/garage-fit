@@ -187,7 +187,7 @@ test('bounded automatic seeds reach real pyramids at 10–45 minutes, plus inten
   // #407 shifts draws; bounded searches retain every original context and all
   // three variants without changing protocol, budget or determinism assertions.
   const cases=[[10,109],[15,6],[20,14],[30,27],[45,20]].map(([duration,seed])=>({duration,seed,equipment:kit}));
-  cases.push({duration:15,seed:103,focus:'balanced',equipment:kit},
+  cases.push({duration:15,seed:56,focus:'balanced',equipment:kit},
     {duration:30,seed:33,bodyFocus:'upper',equipment:['trx']},{duration:45,seed:138,bodyFocus:'upper',equipment:['trx']},
     {duration:45,seed:41,bodyFocus:'upper',difficulty:'easy',equipment:['trx']});
   const kinds=new Set();

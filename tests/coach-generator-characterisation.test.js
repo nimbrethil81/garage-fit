@@ -12,8 +12,8 @@ require('../data/equipment.js');
 require('../data/exercises.js');
 require('../js/generator.js');
 
-// Pin policy with its original metadata and membership input, without refreshing
-// snapshots for #407. Current metadata behavior has separate live-catalogue tests.
+// Keep the original metadata and membership input. #405 updates only the five
+// four-slot Ramp-up sequences to reflect the authorised shortlist change.
 const fixtures = require('./helpers/coach-fixtures');
 const catalogue = fixtures.catalogueBeforeC1(fixtures.catalogueBeforeMetadata407(GarageFitData.exercises));
 function random(seed) { return () => { seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; }; }

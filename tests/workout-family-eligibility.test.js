@@ -199,8 +199,9 @@ test('no-family seeded output and random draws match their approved baselines',(
     [{duration:10,focus:'strength',bodyFocus:'upper',difficulty:'easy',equipment:[]},68,'3f1db1c18734e2513d3aec3b31bb85e6575b15a66cd306d62a590c4588a2f97c'],
     // Re-pinned for #221: AMRAP's Balanced conditioning weight changes this draw (same RNG count).
     [{duration:20,focus:'balanced',bodyFocus:'lower',difficulty:'normal',equipment:['dumbbells']},111,'ff82c6ef4e3f3196712221b9dba170b34ed06ba0dff0f321817cc9782bb19d31'],
-    // Re-pinned for #366, then #402: approved Hard Cardio gate, cardio-2 limit and intensity ranking (same RNG count).
-    [{duration:45,focus:'cardio',bodyFocus:'core',difficulty:'hard',equipment:['trx','bands']},189,'5b3096f657083bad6af1fea67457866674b80f157134619ca622f5a0e2c8d1f8']
+    // #405 changes only the four-slot Ramp-up. The #366/#402 Hard Cardio Main
+    // and the 189 draws still match the former policy.
+    [{duration:45,focus:'cardio',bodyFocus:'core',difficulty:'hard',equipment:['trx','bands']},189,'5c94b5554fe58193602465a9c7605c97c28167672d57adf38ed0b361e1059b5b']
   ];
   for(const [options,expectedDraws,expectedHash] of fixtures){
     let seed=31,draws=0;

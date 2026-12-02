@@ -40,19 +40,19 @@ test('AB2 shared entries reach valid general Main, non-Core Strength, complement
   // Current-catalogue player/tracker plans stay covered independently of historical UI fixtures.
   const app=require('./helpers/app-context').loadAppContext(new Map(),{ownIntrinsics:true});
   // Small end-to-end fixtures found in bounded samples (at most 200 seeds).
-  // #407 ratings change draws; refreshed seeds retain every reachability assertion.
+  // Catalogue growth through #405 changes draws; refreshed seeds retain every route.
   const fixtures=[
     ['main','v-ups','strength','core','hard',30,1],
     ['main','bodyweight-russian-twist','strength','core','hard',30,9],
     ['main','supine-arm-pulses','strength','core','hard',30,12],
     ['main','superman','strength','core','hard',30,13],
     ['main','heel-touches','strength','core','hard',30,166],
-    ['main','v-ups','strength','upper','hard',30,2],
+    ['main','v-ups','strength','upper','hard',30,1],
     ['main','bodyweight-russian-twist','strength','upper','hard',30,5],
-    ['main','heel-touches','strength','upper','hard',30,11],
-    ['main','v-ups','cardio','full-body','hard',30,9], // #402 Hard Cardio steering shifts draws.
+    ['main','heel-touches','strength','upper','hard',30,38],
+    ['main','v-ups','cardio','full-body','hard',30,31],
     ['rampup','bodyweight-russian-twist','strength','core','normal',20,6],
-    ['rampup','superman','strength','core','normal',20,8],
+    ['rampup','superman','strength','core','normal',20,5],
     ['rampup','heel-touches','strength','core','normal',20,10]
   ];
   for(const [phase,id,focus,bodyFocus,difficulty,duration,seed] of fixtures){

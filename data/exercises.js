@@ -1748,6 +1748,37 @@
       prescription:{type:'timed',value:35}, cooldown:true, stretchTargets:['back','glutes'],
       instruction:'Lie on your back, support both thighs behind your knees and gently draw them towards your chest, keeping your head relaxed on the floor.' },
 
+    // ---- Metcon bodyweight work (#405) ----
+    { id:'walkout', name:'Walkout', repetitionClass:'plank-to-stand',
+      patterns:['core'], conditioning:false, strength:2, cardio:2, difficulty:'moderate', bodyFocus:'full-body', bodyPosition:'mixed',
+      prescription:{type:'timed',value:25},
+      warmup:true, warmupPhase:'dynamic', warmupAreas:['shoulders','trunk','hips'],
+      warmupPrescription:{type:'timed',value:25,minValue:20,maxValue:30},
+      rampup:true, rampupPrescription:{type:'timed',value:30,minValue:25,maxValue:35},
+      prepIntensity:2, prepFatigue:1, prepComplexity:2,
+      instruction:'From standing, bend forwards and walk your hands out into a high plank, then walk them back towards your feet and return to standing.' },
+    { id:'pop-squat', name:'Pop squat', repetitionClass:'basic-conditioning',
+      patterns:['squat'], conditioning:true, strength:2, cardio:4, difficulty:'moderate', bodyFocus:'lower', impact:'high',
+      movementPlanes:['sagittal','frontal'], prescription:{type:'timed',value:30}, generator:true, main:true, mainProtocols:WITH_TIMED_INTERVALS,
+      rampup:true, rampupPrescription:{type:'timed',value:25,minValue:20,maxValue:30}, prepIntensity:4, prepFatigue:2, prepComplexity:2,
+      instruction:'From standing with feet together, jump your feet apart into a wide squat and touch the floor with one hand, then jump back to standing, alternating hands each repetition.' },
+    { id:'lateral-lunge-high-jump', name:'Lateral lunge to high jump',
+      patterns:['lunge'], conditioning:true, strength:3, cardio:4, difficulty:'hard', bodyFocus:'lower', impact:'high',
+      sidedness:'alternating', movementPlanes:['frontal','sagittal'],
+      prescription:{type:'timed',value:30}, generator:true, main:true, mainProtocols:WITH_TIMED_INTERVALS,
+      rampup:true, rampupPrescription:{type:'timed',value:25,minValue:20,maxValue:25}, prepIntensity:4, prepFatigue:2, prepComplexity:3,
+      instruction:'Step sideways into a lateral lunge, return to standing in the centre, then jump vertically, landing softly before repeating on the opposite side.', voiceInstruction:true },
+    { id:'heisman', name:'Heisman', repetitionClass:'knee-lifts',
+      patterns:[], conditioning:true, strength:2, cardio:4, difficulty:'moderate', bodyFocus:'lower', impact:'medium',
+      sidedness:'alternating', movementPlanes:['frontal','sagittal'],
+      prescription:{type:'timed',value:40}, generator:true, main:true, mainProtocols:WITH_TIMED_INTERVALS,
+      rampup:true, rampupPrescription:{type:'timed',value:30,minValue:25,maxValue:35}, prepIntensity:4, prepFatigue:2, prepComplexity:2,
+      instruction:'Take three quick steps sideways, pause on your outside foot with your inside knee raised, then repeat in the opposite direction.', voiceInstruction:true },
+    { id:'plyometric-lunge', name:'Plyometric lunge',
+      patterns:['lunge'], conditioning:true, strength:3, cardio:5, difficulty:'hard', bodyFocus:'lower', impact:'high', sidedness:'alternating',
+      prescription:{type:'timed',value:25}, generator:true, main:true,
+      instruction:'Start in a lunge position, jump explosively upwards and switch legs in mid-air, landing softly in the opposite lunge before repeating.' },
+
     // ---- Fixed-workout recovery ----
     { id:'easy-recovery-walk', name:'Easy recovery walk',
       cardio:2, sidedness:'none',
@@ -1848,11 +1879,13 @@
   const ILLUSTRATION_RATIOS = new Map([
     ...['dumbbell-romanian-deadlift','dumbbell-lateral-raise','trx-reverse-lunge',
       'trx-row','skater-jumps','side-plank'].map(id => [id, 1448 / 1086]),
+    ['plyometric-lunge', 1536 / 1024],
     ...['supine-heel-slides','standing-knee-curls','seated-knee-extensions','shallow-knee-bends',
       'bent-knee-fallout','heel-toe-rocks','body-hoops','wall-ankle-dorsiflexion-rocks',
       'ankle-circles','open-close-gates','step-jacks','forward-back-aerobic-steps',
       'standing-side-bends','body-twists','alternating-hamstring-curl-steps',
-      'standing-thoracic-rotation-with-reach','standing-wall-slides','controlled-shoulder-rotations']
+      'standing-thoracic-rotation-with-reach','standing-wall-slides','controlled-shoulder-rotations',
+      'walkout','pop-squat','lateral-lunge-high-jump','heisman']
       .map(id => [id, 1122 / 1402])
   ]);
   root.GarageFitData.exerciseIllustrationRatio = id => ILLUSTRATION_RATIOS.get(id) ?? null;

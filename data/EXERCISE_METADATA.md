@@ -31,8 +31,9 @@ given phase (Main, Warm-up, Ramp-up, Cool-down) is generator policy in
 
 The exact 73 deltas across 67 stable IDs are pinned in
 [`tests/helpers/metadata-407-deltas.json`](../tests/helpers/metadata-407-deltas.json).
-`tests/metadata-407.test.js` reverses them and hashes the whole catalogue to protect
-the other approved fields. `data/exercises.js` keeps complete frozen pre-correction
+`tests/metadata-407.test.js` reverses them and hashes the catalogue as of #407,
+explicitly excluding the five later #405 additions, to protect the other approved
+fields. `data/exercises.js` keeps complete frozen pre-correction
 definitions. New family plans and Main blocks carry `exerciseCatalogueVersion: 2`
 and use the current definitions. Unknown or inconsistent version markers fail.
 
@@ -356,6 +357,9 @@ preference limit and does not revalidate a historical, family or nonempty prescr
 Ramp-up builds intensity towards Main. It excludes fatigue or complexity above 3, and
 it flags a final exercise with fatigue above 3 that shares a pattern with the first
 Main exercise.
+
+Four-slot Ramp-ups shortlist six ranks per slot. Shorter Ramp-ups shortlist four.
+Both use a zero score margin and validate the sequence against the same preparation rules.
 
 ### `warmupAreas`
 

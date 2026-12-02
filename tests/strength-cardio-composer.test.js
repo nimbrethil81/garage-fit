@@ -332,7 +332,8 @@ test('composer loads after the Generator in the application shell',()=>{
 
 test('Cardio v1 accepts its published half-point cardio margin at equality',()=>{
   const duration=10,difficulty='hard',equipment=['dumbbells'];
-  const w=generate(CARDIO,{duration,difficulty,equipment,random:rng(30297)}),list=exercisesOf(w);
+  const counterexample=require('./helpers/coach-fixtures').catalogueBeforeMetcon405(C);
+  const w=generate(CARDIO,{catalogue:counterexample,duration,difficulty,equipment,random:rng(30297)}),list=exercisesOf(w);
   assert.ok(w.estimatedSeconds<=duration*60);
   assert.equal(mean(list,'cardio')-mean(list,'strength'),.5,'published margin, independent of corrected absolute ratings');
   assertSession(w,CARDIO,{duration,difficulty,equipment});
@@ -532,7 +533,7 @@ test('new resistance work reaches all four Coach routes while programme anchors 
   for(const [id,version,expected,anchors,seed] of [
     ["general-strength-4w",2,"dumbbell-staggered-stance-row",["goblet-squat","dumbbell-floor-press","dumbbell-bent-over-row"],7],
     ["build-arms",1,"dumbbell-staggered-stance-row",["dumbbell-biceps-curl","dumbbell-overhead-triceps-extension"],10],
-    ["tennis-conditioning",8,"dumbbell-half-kneeling-press",["dumbbell-reverse-lunge","dumbbell-romanian-deadlift","dumbbell-floor-press","dumbbell-bent-over-row"],1],
+    ["tennis-conditioning",8,"dumbbell-half-kneeling-press",["dumbbell-reverse-lunge","dumbbell-romanian-deadlift","dumbbell-floor-press","dumbbell-bent-over-row"],14],
     ["general-fitness",2,"dumbbell-half-kneeling-press",[],2]
   ]){
     const p=pilot(new Map(),id,version);
@@ -554,15 +555,15 @@ test('new resistance work reaches all four Coach routes while programme anchors 
 // role promotion or a larger supporting-route probability.
 test('reviewed existing resistance accessories and unilateral work remain selectable',()=>{
   for(const [family,id,kit,duration,focus,seed,difficulty] of [
-    [null,"ring-face-pull",["rings"],45,"upper",29],
+    [null,"ring-face-pull",["rings"],45,"upper",122],
     ["strength-control","ring-biceps-curl",["rings"],30,"upper",42,"easy"],
     ["strength-control","ring-triceps-extension",["rings"],45,"upper",1,"easy"],
-    [null,"dumbbell-plank-pull-through",["dumbbells"],45,"core",36],
+    [null,"dumbbell-plank-pull-through",["dumbbells"],45,"core",52],
     [null,"kettlebell-rack-march",["kettlebell"],30,"core",1],
     [null,"kettlebell-single-leg-deadlift",["kettlebell"],45,"upper",45],
     [null,"kettlebell-suitcase-deadlift",["kettlebell"],30,"lower",1],
     ["strength-control","dumbbell-split-squat",["dumbbells"],30,"lower",3],
-    [null,"single-arm-dumbbell-floor-press",["dumbbells"],45,"lower",16],
+    [null,"single-arm-dumbbell-floor-press",["dumbbells"],45,"lower",38],
     [null,"kettlebell-half-kneeling-press",["kettlebell"],30,"upper",4]
   ]){
     const w=s1Generate(family,kit,duration,focus,seed,difficulty);
@@ -576,7 +577,7 @@ test('reviewed existing resistance accessories and unilateral work remain select
 test('v5 controlled lunges reach standalone and Strength v2 while technical floor and footwork stay family-scoped',()=>{
   require('../data/mobility-membership');require('../js/mobility-composer');
   for(const [family,id,duration,seed] of [
-    [null,"transverse-lunge-to-balance",15,149],
+    [null,"transverse-lunge-to-balance",15,77],
     [null,"reverse-lunge-with-rotation",20,70],
     ["strength-control","transverse-lunge-to-balance",30,3],
     ["strength-control","reverse-lunge-with-rotation",45,2]
@@ -600,7 +601,7 @@ test('v5 controlled lunges reach standalone and Strength v2 while technical floo
 test('v5 preparation and lower-body support reach Coach without changing anchors or Tennis capability credit',async()=>{
   const {pilot}=require('./helpers/coach-pilot');
   for(const [id,version,seed,expected,phase,anchors] of [
-    ['general-strength-4w',2,36,'transverse-lunge-to-balance','main',['goblet-squat','dumbbell-floor-press','dumbbell-bent-over-row']],
+    ['general-strength-4w',2,18,'transverse-lunge-to-balance','main',['goblet-squat','dumbbell-floor-press','dumbbell-bent-over-row']],
     ['build-arms',1,2,'split-stance-step-switches','warmup',['dumbbell-biceps-curl','dumbbell-overhead-triceps-extension']],
     ['tennis-conditioning',8,7,'tandem-step-and-hold','warmup',['dumbbell-reverse-lunge','dumbbell-romanian-deadlift','dumbbell-floor-press','dumbbell-bent-over-row']],
     ['general-fitness',2,16,'tandem-step-and-hold','warmup',[]]

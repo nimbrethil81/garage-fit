@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {pilot} = require('./helpers/coach-pilot');
+const {METCON_405_IDS} = require('./helpers/coach-fixtures');
 
 // #190 General Fitness: anchor-free family scheduling on the common Coach engine.
 const FAMILIES = ['strength-control','cardio-conditioning','full-body-challenges','athletic-movement','core-stability','mobility-movement-quality'];
@@ -441,6 +442,8 @@ test('General Fitness v1/v2 keep their exact six-family set with seven canonical
 function v3Context(storage) {
   const p = context(storage, 3);
   p.run(`
+    const catalogueBefore405 = Object.fromEntries(Object.entries(CATALOGUE)
+      .filter(([id])=>!${JSON.stringify(METCON_405_IDS)}.includes(id)));
     function evidenceResult(id, endedAt, plan, options={}) {
       const source=options.source || 'generator';
       return GarageFitCoachModel.createSessionResult({source, sessionResultId:id, endedAt, startedAt:endedAt,
@@ -471,11 +474,12 @@ function v3Context(storage) {
 
 test('v3 scores actual traditional Cardio and Cardio v2 station roles independently of movement tags', () => {
   const p = v3Context();
-  const cases = p.json(`[generatedEvidence({focus:'cardio',duration:10,difficulty:'normal',equipment:['dumbbells']},7),
-    generatedEvidence({focus:'cardio',duration:10,difficulty:'normal',equipment:['dumbbells']},7,
+  // Replay the exact performed stations used by the accounting counterexamples.
+  const cases = p.json(`[generatedEvidence({catalogue:catalogueBefore405,focus:'cardio',duration:10,difficulty:'normal',equipment:['dumbbells']},7),
+    generatedEvidence({catalogue:catalogueBefore405,focus:'cardio',duration:10,difficulty:'normal',equipment:['dumbbells']},7,
       {outcomes:entry=>['devils-press','ski-abs'].includes(entry.exerciseId)?{status:'completed'}:null}),
-    generatedEvidence({workoutFamilyId:'cardio-conditioning',workoutFamilyVersion:2,duration:10,difficulty:'easy',equipment:[]},7),
-    generatedEvidence({focus:'cardio',duration:30,difficulty:'hard',
+    generatedEvidence({catalogue:catalogueBefore405,workoutFamilyId:'cardio-conditioning',workoutFamilyVersion:2,duration:10,difficulty:'easy',equipment:[]},7),
+    generatedEvidence({catalogue:catalogueBefore405,focus:'cardio',duration:30,difficulty:'hard',
       equipment:['dumbbells','kettlebell','pullup-bar','trx','rings','barbell','bench','box','bands']},42)]`);
   assert.deepEqual(cases[0].workout.main.blocks[0].exercises.map(ex => ex.id),
     ['devils-press','dumbbell-suitcase-carry','walking-lunge','ski-abs']);
@@ -493,7 +497,7 @@ test('Metcon family validation and v3 performed major resistance give distinct a
   const p = v3Context();
   const out = p.json(`(()=>{
     const equipment=['dumbbells','kettlebell','pullup-bar','trx','rings','barbell','bench','box','bands'];
-    const settings={workoutFamilyId:'resistance-endurance',workoutFamilyVersion:1,duration:15,difficulty:'normal',equipment};
+    const settings={catalogue:catalogueBefore405,workoutFamilyId:'resistance-endurance',workoutFamilyVersion:1,duration:15,difficulty:'normal',equipment};
     const sample=generatedEvidence(settings,19), valid=GarageFitGenerator.validateFamilyWorkout(sample.workout,{catalogue:CATALOGUE,equipment}).valid;
     const isolation=generatedEvidence(settings,19,{outcomes:entry=>entry.exerciseId==='ring-triceps-extension'?{status:'completed'}:null});
     const substantive=generatedEvidence(settings,7);
@@ -799,7 +803,9 @@ test('[Full] v3 plans resistance on distinct dates while retaining other trainin
   const simulation = p.json(`[2,3,4,5].map(perWeek=>{
     let state=gfStart('2026-10-05T08:00:00Z'), results=[];
     const counts={}, weeks=[];
-    gfSeed=41+perWeek;
+    // #405 changes the two-session draw and its subsequent performed history.
+    // Retain a bounded live witness (initial seeds 43–45) at that frequency.
+    gfSeed=perWeek===2?45:41+perWeek;
     for(let i=0;i<perWeek*5;i++){
       const hour=Math.round(i*7/perWeek*24), now=new Date(${T0}+hour*3600000).toISOString();
       const plan=gfPlan(state,results,now,{duration:i%3===0?15:20,equipment:['dumbbells']});

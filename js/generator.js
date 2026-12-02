@@ -41,13 +41,14 @@
   // Scored-selection shortlist (see controlledPick). Main and Warm-up admit near-misses within
   // SHORTLIST_MARGIN score points of the cutoff, so a correctly modelled exercise just outside
   // a dense same-pattern shortlist stays reachable. Ramp-up does not: its scores target an
-  // intensity progression per position, so a near-miss there is a progression fault.
+  // intensity progression per position.
   const SHORTLIST_SIZE = 4;
   const SHORTLIST_MARGIN = 5;
   // Generated Main selection widens its shortlist slowly as its candidate pool grows (see
   // candidateWindowRanks), so a fixed leading group cannot crowd accurately modelled exercises
-  // out as the catalogue grows. Warm-up, Ramp-up and swaps keep the fixed SHORTLIST_SIZE.
+  // out as the catalogue grows. Warm-up and swaps keep the base rank count.
   const WINDOW_MAX_RANKS = 6;
+  const LONG_RAMP_SHORTLIST_SIZE = 6;
   // Bounded Main route for accessory work: supporting, non-conditioning exercises (see
   // routeAccessory and supportingRouteOpen). Main phases of at least `minDuration` minutes that
   // can contain an accessory block and offer `minCandidates` accessories take one seeded roll;
@@ -2712,6 +2713,9 @@
   function selectRampup(catalogue, targetSeconds, owned, mainExercises, warmup, focus, random, difficulty) {
     const eligible = Object.values(catalogue).filter(ex=>generatedPhaseEligible(ex,'rampup',owned,difficulty));
     const restSeconds=5, count=Math.min(chooseRampCount(targetSeconds),eligible.length);
+    // Four-slot sequences have more room to bridge different movements into Main.
+    // Give the fitted sequence a wider choice of ranks while keeping the score margin at zero.
+    const ranks=count===4?LONG_RAMP_SHORTLIST_SIZE:SHORTLIST_SIZE;
     let best=null,recovered=null;
     const issues=exercises=>validatePreparation({exercises:[]},{exercises},mainExercises);
     for(let attempt=0;attempt<16;attempt++) {
@@ -2742,7 +2746,7 @@
         }
         const scored=candidates.map(exercise=>({exercise,score:scoreRampupCandidate(exercise,position,selected,warmup,mainExercises,owned,focus)}));
         const picked=tracedPick(scored,random,0,()=>({phase:'rampup',position,stages,
-          explain:exercise=>{const parts={};scoreRampupCandidate(exercise,position,selected,warmup,mainExercises,owned,focus,parts);return parts;}})); if(!picked) break; selected.push(picked);
+          explain:exercise=>{const parts={};scoreRampupCandidate(exercise,position,selected,warmup,mainExercises,owned,focus,parts);return parts;}}),ranks); if(!picked) break; selected.push(picked);
       }
       const score=rampSequenceScore(selected,warmup,mainExercises,owned,focus);
       if(activeTrace) activeTrace({type:'rampup-attempt',attempt,score});

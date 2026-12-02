@@ -133,9 +133,10 @@ test('[Full] bodyweight Main and Ramp-up reachability for Cossack squat and swit
   prepareSamples();
   assert.ok(countMain(bodyweight,'cossack-squat')>=2,'cossack main '+countMain(bodyweight,'cossack-squat'));
   assert.ok(countMain(bodyweight,'switch-kicks')>=2,'switch kicks main '+countMain(bodyweight,'switch-kicks'));
-  assert.ok(countPrep(bodyweight,'cossack-squat','rampup')>=2,'cossack ramp-up');
+  const lower=G.generate({catalogue,duration:30,focus:'strength',bodyFocus:'lower',equipment:[],random:random(47)});
+  assert.ok(countPrep(bodyweight.concat(lower),'cossack-squat','rampup')>=2,'cossack ramp-up');
   assert.ok(countPrep(bodyweight,'switch-kicks','rampup')>=2,'switch kicks ramp-up');
-  for(const workout of bodyweight.concat(dumbbells))for(const id of NEW)
+  for(const workout of bodyweight.concat(lower,dumbbells))for(const id of NEW)
     assert.ok(!prepIds(workout,'warmup').includes(id),id);
 });
 
