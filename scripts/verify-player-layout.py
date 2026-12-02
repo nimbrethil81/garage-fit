@@ -312,7 +312,7 @@ def illustrated_checks(page, report, output, label):
     for player, details, start in [('player','routineInstruction',timers.ROUTINE),
                                     ('workoutPlayer','workoutInstruction',timers.CHALLENGE)]:
         page.evaluate(start)
-        for exercise_id in ['trx-row','skater-jumps','side-plank','air-squat']:
+        for exercise_id in ['trx-row','skater-jumps','side-plank','heel-toe-rocks','standing-thoracic-rotation-with-reach','air-squat']:
             page.evaluate("args=>setInstructionDisclosure(args[0],CATALOGUE[args[1]])", [details,exercise_id])
             if exercise_id!='air-squat':
                 page.wait_for_function("id=>document.getElementById(id+'Image').datasetReady", arg=details)
@@ -322,8 +322,13 @@ def illustrated_checks(page, report, output, label):
             report[-1]['artwork']='visible' if image.is_visible() else 'text-only'
             if exercise_id=='air-squat':assert image.is_hidden()
             if image.is_visible():
-                assert image.bounding_box()['width']>=160
-                assert image.locator('img').evaluate('e=>e.naturalWidth>0&&getComputedStyle(e).objectFit==="contain"')
+                bounds=image.bounding_box()
+                assert bounds['height']>=119.5
+                content=page.locator('#'+details+' .player-detail-content').bounding_box()
+                assert bounds['y']+bounds['height']<=content['y']+content['height']+1
+                assert image.locator('img').evaluate('''e=>e.naturalWidth>0&&getComputedStyle(e).objectFit==="contain"
+                    && Math.abs(e.clientWidth-e.clientHeight*e.naturalWidth/e.naturalHeight)<2
+                    && (e.naturalWidth<e.naturalHeight || e.clientWidth>=160)''')
             ring=page.locator('#'+player+' .ring-wrap:visible')
             surface=page.locator('#'+details+' .player-detail-surface')
             if ring.count():

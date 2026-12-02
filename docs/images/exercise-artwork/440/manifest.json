@@ -1,0 +1,54 @@
+{
+  "app": "PickSetGo",
+  "scope": "#440 warm-up illustrations on Exercise Library, Generator and Coach previews, and both players",
+  "captured_at": "2026-12-02T10:37:50.219172+00:00",
+  "source_commit": "ed38f85d70feab78b28cf6026f8c80e556b89c3a",
+  "source_reference": "codex/440-warmup-illustrations",
+  "result": "conforms",
+  "browser": "Chromium emulation with safe-area values and local deterministic workout fixtures",
+  "screenshots": {
+    "exercise-library.png": [
+      "320x568-light-library-portrait.png",
+      "320x568-light-library-landscape.png",
+      "320x568-dark-library-portrait.png",
+      "320x568-dark-library-landscape.png",
+      "667x375-light-library-portrait.png",
+      "667x375-dark-library-landscape.png",
+      "667x375-dark-library-portrait.png",
+      "667x375-light-library-landscape.png"
+    ],
+    "workout-previews.png": [
+      "320x568-light-generator-portrait.png",
+      "320x568-light-coach-portrait.png",
+      "320x568-dark-generator-portrait.png",
+      "320x568-dark-coach-portrait.png",
+      "667x375-light-generator-portrait.png",
+      "667x375-light-coach-portrait.png",
+      "667x375-dark-generator-portrait.png",
+      "667x375-dark-coach-portrait.png"
+    ],
+    "players-portrait.png": [
+      "393x852-light-player-portrait.png",
+      "393x852-light-workoutPlayer-portrait.png",
+      "393x852-dark-player-portrait.png",
+      "393x852-dark-workoutPlayer-portrait.png",
+      "393x852-dark-player-landscape.png",
+      "393x852-light-workoutPlayer-landscape.png",
+      "320x568-light-player-portrait.png",
+      "320x568-dark-workoutPlayer-portrait.png"
+    ],
+    "players-landscape.png": [
+      "932x480-light-player-portrait.png",
+      "932x480-dark-workoutPlayer-portrait.png",
+      "932x480-dark-player-landscape.png",
+      "932x480-light-workoutPlayer-landscape.png",
+      "667x375-light-player-portrait.png",
+      "667x375-dark-workoutPlayer-portrait.png"
+    ],
+    "failed-load.png": [
+      "393x852-light-generator-failed.png",
+      "393x852-light-workoutPlayer-failed.png",
+      "393x852-dark-workoutPlayer-failed.png"
+    ]
+  }
+}

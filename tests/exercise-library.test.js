@@ -115,14 +115,15 @@ test('the retired kettlebell farmer carry is absent from the library, search and
   assert.equal(list.children.length,0);
 });
 
-test('all six illustrations accompany canonical instructions and remain passive accessible artwork',()=>{
+test('all approved illustrations accompany canonical instructions and remain passive accessible artwork',()=>{
   const app=loadAppContext(),region=app.document.getElementById('libraryDetailIllustration');
-  for(const id of ['dumbbell-romanian-deadlift','dumbbell-lateral-raise','trx-reverse-lunge','trx-row','skater-jumps','side-plank']){
+  for(const id of Object.keys(require('../docs/exercise-artwork/manifest.json'))){
     app.openExerciseDetail(id);
     assert.equal(region.classList.contains('hidden'),false,id);
     assert.equal(region.children.length,1);
     const image=region.children[0];
     assert.equal(image.getAttribute('src'),app.GarageFitData.exerciseIllustration(id));
+    assert.equal(region.getAttribute('style'),'--illustration-ratio:'+app.GarageFitData.exerciseIllustrationRatio(id));
     assert.equal(image.getAttribute('alt'),'');
     assert.equal(image.getAttribute('aria-hidden'),'true');
     assert.equal(image.onclick,undefined);

@@ -56,18 +56,24 @@
     return section;
   }
 
-  function illustration(exerciseId) {
+  function appendIllustration(details, exerciseId) {
     const source=root.GarageFitData?.exerciseIllustration(exerciseId);
-    if (!source) return null;
+    if (!source) return;
     const region=text('div','preview-illustration',''), image=root.document.createElement('img');
+    region.setAttribute('style','--illustration-ratio:'+root.GarageFitData.exerciseIllustrationRatio(exerciseId));
     image.setAttribute('alt',''); image.setAttribute('aria-hidden','true');
     image.style.visibility='hidden';
     // Per-occurrence ownership: a failed/removed image cannot revive its region.
     let current=image;
     image.onload=()=>{if(current===image && region.children[0]===image)image.style.visibility='visible';};
     image.onerror=()=>{if(current!==image)return;current=null;region.classList.add('hidden');region.replaceChildren();};
-    region.appendChild(image); image.setAttribute('src',source);
-    return region;
+    region.appendChild(image);
+    details.appendChild(region);
+    details.ontoggle=()=>{
+      if (!details.open) return;
+      details.ontoggle=null;
+      image.setAttribute('src',source);
+    };
   }
 
   function instructionDisclosure(instruction, exerciseId) {
@@ -76,8 +82,8 @@
     details.append(text('summary','','How to do it'),text('p','',instruction));
     // Only opted-in callers gain visual/deeper guidance; other consumers keep their output.
     if (exerciseId) {
-      const image=illustration(exerciseId), guidance=guidanceSections(exerciseId);
-      if (image) details.appendChild(image);
+      appendIllustration(details,exerciseId);
+      const guidance=guidanceSections(exerciseId);
       if (guidance) {
         const more=text('details','exercise-more-guidance','');
         more.append(text('summary','','More guidance'),guidance); details.appendChild(more);
