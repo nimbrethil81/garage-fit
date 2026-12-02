@@ -66,7 +66,11 @@
     },
     "webp": {
       "path": "assets/exercises/supine-heel-slides.webp",
-      "sha256": "a8e11f03ddade6584da6f9a3e5c9bc1f213877c18b33adc10f8391d313cb354b"
+      "sha256": "a8e11f03ddade6584da6f9a3e5c9bc1f213877c18b33adc10f8391d313cb354b",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "standing-knee-curls": {
@@ -76,7 +80,11 @@
     },
     "webp": {
       "path": "assets/exercises/standing-knee-curls.webp",
-      "sha256": "122ad684a82d35b2ba74d7065c20a35582eb2829ab1b3d7ecb849d71e43b07b9"
+      "sha256": "122ad684a82d35b2ba74d7065c20a35582eb2829ab1b3d7ecb849d71e43b07b9",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "seated-knee-extensions": {
@@ -86,7 +94,11 @@
     },
     "webp": {
       "path": "assets/exercises/seated-knee-extensions.webp",
-      "sha256": "bb30bf934e3bc71aaa9e4595fe9f49271d041838e8cc07f145cc71c5b6592182"
+      "sha256": "bb30bf934e3bc71aaa9e4595fe9f49271d041838e8cc07f145cc71c5b6592182",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "shallow-knee-bends": {
@@ -96,7 +108,11 @@
     },
     "webp": {
       "path": "assets/exercises/shallow-knee-bends.webp",
-      "sha256": "8a75c0be09d57479351f099c4cd7275bcea72281cb5e8423f3fc84222c189807"
+      "sha256": "8a75c0be09d57479351f099c4cd7275bcea72281cb5e8423f3fc84222c189807",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "bent-knee-fallout": {
@@ -106,7 +122,11 @@
     },
     "webp": {
       "path": "assets/exercises/bent-knee-fallout.webp",
-      "sha256": "75d2200aa48a34d4e56a22d2f44a0cff9c1e2cdc2099624325fc08cfa331631f"
+      "sha256": "75d2200aa48a34d4e56a22d2f44a0cff9c1e2cdc2099624325fc08cfa331631f",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "heel-toe-rocks": {
@@ -116,7 +136,11 @@
     },
     "webp": {
       "path": "assets/exercises/heel-toe-rocks.webp",
-      "sha256": "34d96db3dd0b82d9303a67417a714b9b92f7df6f42ab9882c0c8af5704ff8c23"
+      "sha256": "34d96db3dd0b82d9303a67417a714b9b92f7df6f42ab9882c0c8af5704ff8c23",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "body-hoops": {
@@ -126,7 +150,11 @@
     },
     "webp": {
       "path": "assets/exercises/body-hoops.webp",
-      "sha256": "e7a0dfaac6c56c89e30126ed49850faa4471604e866530879a7dc7d055ffe437"
+      "sha256": "e7a0dfaac6c56c89e30126ed49850faa4471604e866530879a7dc7d055ffe437",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "wall-ankle-dorsiflexion-rocks": {
@@ -136,7 +164,11 @@
     },
     "webp": {
       "path": "assets/exercises/wall-ankle-dorsiflexion-rocks.webp",
-      "sha256": "3c3cf16cf193b719690a6d9452d19aac179540fc32088b231c8dbff7fe34d81a"
+      "sha256": "3c3cf16cf193b719690a6d9452d19aac179540fc32088b231c8dbff7fe34d81a",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "ankle-circles": {
@@ -146,7 +178,11 @@
     },
     "webp": {
       "path": "assets/exercises/ankle-circles.webp",
-      "sha256": "c4bcc90668b7d2b2f416f03a5ff41f84d3f15302221be24b0487cc0ab896c711"
+      "sha256": "c4bcc90668b7d2b2f416f03a5ff41f84d3f15302221be24b0487cc0ab896c711",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "open-close-gates": {
@@ -156,7 +192,11 @@
     },
     "webp": {
       "path": "assets/exercises/open-close-gates.webp",
-      "sha256": "6ebade9d16fec4f8b41ba2df42f825446cf09c4445de528b43ca25826e775b8c"
+      "sha256": "6ebade9d16fec4f8b41ba2df42f825446cf09c4445de528b43ca25826e775b8c",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "step-jacks": {
@@ -166,7 +206,11 @@
     },
     "webp": {
       "path": "assets/exercises/step-jacks.webp",
-      "sha256": "a475be57153b803c951b1cbd984621e453a6ff26f2bbe8594604e10c9e1a651b"
+      "sha256": "a475be57153b803c951b1cbd984621e453a6ff26f2bbe8594604e10c9e1a651b",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "forward-back-aerobic-steps": {
@@ -176,7 +220,11 @@
     },
     "webp": {
       "path": "assets/exercises/forward-back-aerobic-steps.webp",
-      "sha256": "ef2717dccb659a062fc50831e3be6899caf41f83fc748dff3d485a8324154ddf"
+      "sha256": "ef2717dccb659a062fc50831e3be6899caf41f83fc748dff3d485a8324154ddf",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "standing-side-bends": {
@@ -186,7 +234,11 @@
     },
     "webp": {
       "path": "assets/exercises/standing-side-bends.webp",
-      "sha256": "4c476e1ab1c21215f9141deffae407c1eaf05c53628cd263ca3448b9eb40ea12"
+      "sha256": "4c476e1ab1c21215f9141deffae407c1eaf05c53628cd263ca3448b9eb40ea12",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "body-twists": {
@@ -196,7 +248,11 @@
     },
     "webp": {
       "path": "assets/exercises/body-twists.webp",
-      "sha256": "e0f3067588758ae565a72539e726d39f44e5161467b1eb9022c51637c456ea4b"
+      "sha256": "e0f3067588758ae565a72539e726d39f44e5161467b1eb9022c51637c456ea4b",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "alternating-hamstring-curl-steps": {
@@ -206,7 +262,11 @@
     },
     "webp": {
       "path": "assets/exercises/alternating-hamstring-curl-steps.webp",
-      "sha256": "7880818205bb8b48fd4c8c4fc4ac6d71d755d0cdd189440f465167c5179e6043"
+      "sha256": "7880818205bb8b48fd4c8c4fc4ac6d71d755d0cdd189440f465167c5179e6043",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "standing-thoracic-rotation-with-reach": {
@@ -216,7 +276,11 @@
     },
     "webp": {
       "path": "assets/exercises/standing-thoracic-rotation-with-reach.webp",
-      "sha256": "5bfa291003b6208b00729acc085570f072f5b77631b8ac4639ec1a37048009be"
+      "sha256": "5bfa291003b6208b00729acc085570f072f5b77631b8ac4639ec1a37048009be",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "standing-wall-slides": {
@@ -226,7 +290,11 @@
     },
     "webp": {
       "path": "assets/exercises/standing-wall-slides.webp",
-      "sha256": "af88475eef8569e63b560386f61ce72ff700742ccf6bd1ecf15db578d116761f"
+      "sha256": "af88475eef8569e63b560386f61ce72ff700742ccf6bd1ecf15db578d116761f",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   },
   "controlled-shoulder-rotations": {
@@ -236,7 +304,11 @@
     },
     "webp": {
       "path": "assets/exercises/controlled-shoulder-rotations.webp",
-      "sha256": "322c4d9d49d2988af473bc54d4f97674347b7fce3d19077692a0574f52da4323"
+      "sha256": "322c4d9d49d2988af473bc54d4f97674347b7fce3d19077692a0574f52da4323",
+      "dimensions": [
+        1122,
+        1402
+      ]
     }
   }
 }
