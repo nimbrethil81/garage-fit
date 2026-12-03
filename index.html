@@ -1303,7 +1303,7 @@ function prepareAudioSession(){
 const AUDIO_STALL_MS=500,AUDIO_OPERATION_MS=2500;
 let audioHealth={ctx:null,clock:0,at:0};
 let audioEpisode={suspended:false,recreated:false,busy:null,busyAt:0,exhausted:false};
-let audioReplacing=null,audioReplacingAt=0;
+let audioReplacing=null;
 const audioNodes=new Set();
 function discardAudioNodes(){
   // Silence and release scheduled work before any resume, so a revived context cannot play it late.
@@ -1357,26 +1357,33 @@ function replaceAudioContext(old){
   recordPlayerAudio('recovery-recreate');
   discardAudioNodes();audioHealth.ctx=null;
   old.onstatechange=null;audioCtx=null;
-  const marker={};audioReplacing=marker;audioReplacingAt=workoutNow();
-  const settle=()=>{
+  // A replacement is created only once the old context is provably closed or suspended. If neither
+  // can be established, no new context is made: cues stay skipped rather than risk overlapping output.
+  const marker={old,at:workoutNow(),suspending:false};audioReplacing=marker;
+  const release=()=>{
     if(audioReplacing!==marker)return;
     audioReplacing=null;
     if(!audioCtx&&document.visibilityState!=='hidden')prepareAudio(true);
   };
+  const fallback=()=>{
+    if(audioReplacing!==marker||marker.suspending)return;
+    if(old.state==='closed'){release();return}
+    marker.suspending=true;
+    let suspended;try{suspended=Promise.resolve(old.suspend())}catch(error){suspended=Promise.reject(error)}
+    suspended.then(release,error=>recordPlayerAudio('recovery-failed',error));
+  };
+  marker.fallback=fallback;
   let closed;try{closed=Promise.resolve(old.close())}catch(error){closed=Promise.reject(error)}
-  closed.then(settle,error=>{
-    recordPlayerAudio('recovery-failed',error);
-    Promise.resolve().then(()=>old.suspend()).catch(()=>{});
-    settle();
-  });
+  closed.then(release,error=>{recordPlayerAudio('recovery-failed',error);fallback()});
 }
-function prepareAudio(create=false){
+function prepareAudio(create=false,gesture=false){
   try{
     if(!audioCtx||audioCtx.state==='closed'){
       if(!create)return null;
       if(audioReplacing){
-        if(workoutNow()-audioReplacingAt<AUDIO_OPERATION_MS)return null;
-        audioReplacing=null;
+        // Close still unresolved after the bound: try suspending the old context instead; it is never abandoned.
+        if(workoutNow()-audioReplacing.at>=AUDIO_OPERATION_MS)audioReplacing.fallback();
+        return null;
       }
       prepareAudioSession();
       discardAudioNodes();audioHealth.ctx=null;
@@ -1385,9 +1392,13 @@ function prepareAudio(create=false){
       ctx.onstatechange=()=>{if(audioCtx!==ctx)return;audioHealth.ctx=null;recordPlayerAudio('statechange')};
     }
     if((audioCtx.state==='suspended'||audioCtx.state==='interrupted')){
-      audioHealth.ctx=null;
-      // Recovery owns its own resume; do not stack a second request on that promise.
-      if(audioEpisode.busy?.ctx===audioCtx)return audioCtx;
+      audioHealth.ctx=null;discardAudioNodes();
+      // Recovery owns its own resume; do not stack a second request on that promise. A trusted gesture,
+      // or the passing of the bound, takes the operation over so recovery can never stay busy.
+      if(audioEpisode.busy?.ctx===audioCtx){
+        if(!gesture&&workoutNow()-audioEpisode.busyAt<AUDIO_OPERATION_MS)return audioCtx;
+        audioEpisode.busy=null;
+      }
       // Resume inside the gesture when possible. Never queue sounds on this promise:
       // a later successful unlock must not replay an old tick or completion chime.
       const ctx=audioCtx;
@@ -1400,7 +1411,7 @@ function prepareAudio(create=false){
 function unlockAudio(event){
   if(!event.isTrusted)return;
   prepareAudioSession();
-  const ctx=prepareAudio(true);
+  const ctx=prepareAudio(true,true);
   // A trusted gesture during a workout is also an opportunity to confirm and repair a frozen clock.
   if(ctx&&ctx.state==='running'&&audioPhaseContext().category!=='outside-workout'&&sampleAudioClock(ctx)==='stalled')handleAudioStall(ctx);
 }

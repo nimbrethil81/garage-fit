@@ -242,3 +242,55 @@ test('recovery events stay within the diagnostic privacy and size limits',async(
   assert.ok(events.every(e=>/^[a-z-]{1,48}$/.test(e.event)&&!('name'in e)));
   assert.match(report,/Device audibility: unknown/);
 });
+
+// #388 controller findings on PR #444: safe disposal before replacement; no permanently busy recovery.
+const frozenCue=async(h,n=1)=>{for(let i=0;i<n;i++){h.advance(600);h.run('beep()');await h.flush()}};
+const liveContexts=h=>h.contexts.filter(c=>c.state!=='closed');
+test('an unresolved close never permits a second live context, even after the operation timeout; a late close completes the replacement once',async()=>{
+  const h=stallHarness();h.run('beep()');h.contexts[0].hold.close='manual';
+  await frozenCue(h);h.contexts[0].hold.suspend='manual';await frozenCue(h,2);assert.ok(h.calls.includes('close:0'));
+  h.advance(5000);h.run('beep()');h.event('click');await h.flush();
+  assert.equal(h.contexts.length,1,'no replacement while the old context is not provably closed or suspended');
+  assert.equal(h.calls.filter(c=>c==='suspend:0').length,2,'after the bound, the old context is asked to suspend');
+  assert.equal(h.contexts[0].sounds.filter(s=>s.started&&!s.disconnected).length,0);
+  h.contexts[0].hold.closeSettle.yes();await h.flush();
+  assert.equal(h.contexts.length,2);assert.equal(liveContexts(h).length,1);
+});
+test('a rejected close with a failed fallback suspension leaves recovery blocked rather than overlapping contexts',async()=>{
+  const h=stallHarness();h.run('beep()');h.contexts[0].hold.close='reject';
+  await frozenCue(h);                                  // suspend/resume succeeds
+  h.contexts[0].hold.suspend='reject';
+  await frozenCue(h,2);                                // recreation: close rejects, fallback suspend rejects
+  h.advance(5000);h.run('beep()');h.event('click');await h.flush();
+  assert.equal(h.contexts.length,1,'old context could not be disposed, so none is created');
+  assert.ok(h.names().includes('recovery-failed'));
+  assert.equal(h.allSounds().filter(s=>s.started&&!s.disconnected).length,0,'cues are skipped, nothing is left audible');
+});
+test('a rejected close followed by a successful fallback suspension replaces the context once',async()=>{
+  const h=stallHarness();h.run('beep()');h.contexts[0].hold.close='reject';
+  await frozenCue(h,3);
+  assert.equal(h.contexts.length,2);assert.equal(h.contexts[0].state,'suspended');
+  assert.equal(h.calls.filter(c=>c==='new:1').length,1);
+});
+test('a successful suspension with an unresolved resume does not leave recovery busy: a trusted gesture retries, and expiry frees non-gesture callers',async()=>{
+  const h=stallHarness();h.run('beep()');h.contexts[0].hold.resume='manual';
+  await frozenCue(h);assert.equal(h.contexts[0].state,'suspended');
+  assert.equal(h.calls.filter(c=>c==='resume:0').length,1);
+  h.run('beep()');assert.equal(h.calls.filter(c=>c==='resume:0').length,1,'a cue neither stacks a request nor schedules sound');
+  h.event('touchend');await h.flush();
+  assert.equal(h.calls.filter(c=>c==='resume:0').length,2,'a trusted gesture issues its own resume');
+  h.contexts[0].hold.resumeSettle.yes();await h.flush();assert.equal(h.contexts[0].state,'running');
+  const late=stallHarness();late.run('beep()');late.contexts[0].hold.resume='manual';
+  await frozenCue(late);late.advance(3000);late.run('beep()');
+  assert.equal(late.calls.filter(c=>c==='resume:0').length,2,'after the bound, ordinary recovery resumes without a gesture');
+});
+test('no obsolete tone is scheduled or left connected while recovery or an ordinary resume is pending',async()=>{
+  const h=stallHarness();h.run('beep();beep(520,.07,.08,"countdown-tick",3)');
+  h.contexts[0].hold.suspend='manual';
+  await frozenCue(h,4);
+  assert.equal(h.contexts[0].sounds.filter(s=>s.started).length,2,'nothing new scheduled while the stall is pending');
+  assert.ok(h.contexts[0].sounds.every(s=>s.disconnected),'earlier work was silenced before any resume');
+  const i=stallHarness();i.run('beep()');i.contexts[0].hold.resume='manual';i.contexts[0].state='interrupted';i.run('beep()');
+  assert.ok(i.calls.indexOf('disconnect')>=0&&i.calls.indexOf('disconnect')<i.calls.indexOf('resume:0'),'pending oscillators are invalidated before an ordinary resume');
+  await i.flush();assert.equal(i.contexts[0].sounds.filter(s=>s.started).length,1);
+});
