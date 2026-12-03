@@ -113,3 +113,132 @@ test('formatted audio history truncates to 8 KB independently of the event ring'
   assert.match(report,/Formatted history truncated to fit 8 KB Audio-section limit: yes/);
   assert.ok(Buffer.byteLength(report,'utf8')<=8192);
 });
+
+// #388 Strand A: bounded recovery of a context that reports running while its render clock is frozen.
+function stallHarness({running=true}={}){
+  const events={},contexts=[],calls=[];let now=1000;
+  const app=loadAppContext(new Map(),{configure(c){
+    c.performance={now:()=>now};
+    c.document.addEventListener=(name,cb)=>{(events[name]??=[]).push(cb)};
+    c.AudioContext=class {
+      constructor(){
+        this.state=running?'running':'suspended';this.currentTime=0;this.destination={};this.index=contexts.length;this.hold={};this.sounds=[];contexts.push(this);calls.push('new:'+this.index);
+      }
+      op(name,next){calls.push(name+':'+this.index);return new Promise((yes,no)=>{const settle={yes:()=>{if(next)this.state=next;yes()},no};if(this.hold[name]==='manual')this.hold[name+'Settle']=settle;else if(this.hold[name]==='reject')no(new Error('NotAllowedError'));else settle.yes()})}
+      suspend(){return this.op('suspend','suspended')}
+      resume(){return this.op('resume','running')}
+      close(){return this.op('close','closed')}
+      createOscillator(){const sound={disconnected:false,stopped:false,started:false};this.sounds.push(sound);return {frequency:{},connect(){},start(){sound.started=true},stop(){sound.stopped=true;calls.push('stop')},disconnect(){sound.disconnected=true;calls.push('disconnect')},set onended(v){sound.onended=v},get onended(){return sound.onended}}}
+      createGain(){return {connect(){},disconnect(){},gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}}}}
+    };
+  }});
+  const run=s=>vm.runInContext(s,app);
+  const flush=async()=>{for(let i=0;i<8;i++)await new Promise(setImmediate)};
+  return {app,contexts,calls,run,flush,
+    advance(ms){now+=ms},
+    event(name,event={isTrusted:true}){for(const cb of events[name]||[])cb(event)},
+    names:()=>app.playerAudioDiagnostics().map(e=>e.event),
+    count:name=>app.playerAudioDiagnostics().filter(e=>e.event===name).length,
+    inWorkout(){run(`workoutState={mode:'generated',running:true,paused:false};generatorState.timeline=[{kind:'exercise',timed:true,protocol:'ordinary'}];generatorState.timelineIndex=0`)},
+    allSounds:()=>contexts.flatMap(c=>c.sounds)};
+}
+test('healthy advancing clocks and same-instant equal samples never trigger recovery',async()=>{
+  const h=stallHarness();
+  h.run('beep();beep();beep()');            // equal samples at one instant: unconfirmed, still scheduled
+  h.advance(1000);h.contexts[0].currentTime=1;h.run('beep()');
+  h.advance(1000);h.contexts[0].currentTime=2;h.run('beep()');
+  assert.equal(h.count('chime-scheduled'),5);assert.equal(h.count('stall-detected'),0);
+  assert.equal(h.contexts.length,1);assert.deepEqual(h.calls.filter(c=>!/^(stop|disconnect)$/.test(c)),['new:0']);
+});
+test('a frozen running clock skips the cue, silences old nodes first, then suspends and resumes once',async()=>{
+  const h=stallHarness();
+  h.run('beep()');h.advance(600);h.run('beep(520,.07,.08,"countdown-tick",3)');
+  assert.equal(h.count('chime-scheduled')+h.count('tick-scheduled'),1,'the triggering cue is discarded, not replayed');
+  assert.equal(h.count('stall-detected'),1);
+  assert.ok(h.allSounds()[0].disconnected&&h.allSounds()[0].stopped);
+  assert.ok(h.calls.indexOf('disconnect')<h.calls.indexOf('suspend:0'),'obsolete work is invalidated before the old context is resumed');
+  await h.flush();
+  assert.deepEqual(h.calls.filter(c=>/suspend|resume/.test(c)),['suspend:0','resume:0']);
+  assert.ok(h.names().includes('recovery-resume'));
+  // Healthy again after recovery: the allowance resets and the next cue schedules.
+  h.advance(600);h.contexts[0].currentTime=5;h.run('beep()');
+  h.advance(600);h.contexts[0].currentTime=6;h.run('beep()');
+  assert.equal(h.count('chime-scheduled'),3);
+  assert.equal(h.contexts.length,1);
+});
+test('a persistent stall gets one suspend/resume then one recreation per episode, however many cues, phases or gestures follow',async()=>{
+  const h=stallHarness();h.inWorkout();
+  const cue=async()=>{h.advance(600);h.run('beep()');await h.flush()};
+  h.run('beep()');
+  await cue();                                       // stall 1: suspend/resume
+  await cue();await cue();                           // rebased after resume, then confirmed frozen: recreation
+  assert.deepEqual(h.calls.filter(c=>/^(suspend|resume|close|new)/.test(c)),['new:0','suspend:0','resume:0','close:0','new:1']);
+  for(let i=0;i<6;i++){h.run(`generatorState.timelineIndex=0;beep();`);await cue();h.advance(600);h.event('click');await h.flush()}
+  assert.equal(h.calls.filter(c=>c.startsWith('suspend:')).length,1);assert.equal(h.calls.filter(c=>c.startsWith('close:')).length,1);
+  assert.equal(h.contexts.length,2,'no retry storm or per-cue recreation');
+  assert.equal(h.contexts.filter(c=>c.state!=='closed').length,1,'never two live contexts');
+  assert.equal(h.allSounds().filter(s=>s.started&&!s.disconnected).length,h.allSounds().filter(s=>s.started&&!s.stopped).length);
+  // Verified healthy progression on a running context is the only reset: a genuinely new episode may recover again.
+  const live=h.contexts[1];live.currentTime=3;h.advance(600);h.run('beep()');live.currentTime=4;h.advance(600);h.run('beep()');
+  h.advance(600);h.run('beep()');await h.flush();
+  assert.deepEqual(h.calls.filter(c=>c.startsWith('suspend:')),['suspend:0','suspend:1']);
+});
+test('the replacement context is created only after the old one has closed',async()=>{
+  const h=stallHarness();h.run('beep()');h.contexts[0].hold.close='manual';
+  const frozen=()=>{h.advance(600);h.run('beep()')};
+  frozen();await h.flush();frozen();await h.flush();frozen();await h.flush();   // suspend/resume, rebase, confirm -> close pending
+  assert.ok(h.calls.includes('close:0'));assert.equal(h.contexts.length,1,'no overlap while close is pending');
+  h.advance(600);h.run('beep()');assert.equal(h.contexts.length,1,'cues are skipped while the replacement is pending');
+  h.contexts[0].hold.closeSettle.yes();await h.flush();
+  assert.equal(h.contexts.length,2);assert.equal(h.contexts[1].state,'running');
+});
+test('a failed close still replaces the context and quietens the old one; pending promises are not duplicated',async()=>{
+  const h=stallHarness();h.run('beep()');h.contexts[0].hold.close='reject';
+  for(let i=0;i<3;i++){h.advance(600);h.run('beep()');await h.flush()}
+  assert.ok(h.names().includes('recovery-failed'));assert.equal(h.contexts.length,2);
+  assert.ok(h.calls.filter(c=>c==='suspend:0').length>=2,'old context is suspended again after a failed close');
+  const pending=stallHarness();pending.run('beep()');pending.contexts[0].hold.suspend='manual';
+  for(let i=0;i<5;i++){pending.advance(600);pending.run('beep()')}
+  assert.equal(pending.calls.filter(c=>c==='suspend:0').length,1,'an unresolved suspend is not requested again');
+  assert.equal(pending.count('sound-skipped'),5);
+  // Lazy expiry (no timers) frees the operation; its late completion must not resume a replaced attempt.
+  pending.advance(3000);pending.run('beep()');await pending.flush();
+  pending.contexts[0].hold.suspendSettle.yes();await pending.flush();
+  assert.ok(!pending.calls.includes('resume:0'),'stale completion does nothing');
+});
+test('a gesture-blocked resume leaves the context suspended; a later trusted gesture uses the ordinary path',async()=>{
+  const h=stallHarness();h.run('beep()');h.contexts[0].hold.resume='reject';
+  h.advance(600);h.run('beep()');await h.flush();
+  assert.ok(h.names().includes('recovery-failed'));assert.equal(h.contexts[0].state,'suspended');
+  h.contexts[0].hold.resume=undefined;h.event('touchend');await h.flush();
+  assert.equal(h.contexts[0].state,'running');
+  h.advance(600);h.contexts[0].currentTime=2;h.run('beep()');assert.equal(h.count('chime-scheduled'),2);
+});
+test('ordinary suspension, background return and foreground gestures never read as a stall',async()=>{
+  const h=stallHarness({running:false});h.inWorkout();
+  h.event('click');await h.flush();assert.equal(h.contexts[0].state,'running');
+  h.run('beep()');h.advance(2000);h.app.document.visibilityState='hidden';h.event('visibilitychange');
+  h.advance(60000);h.app.document.visibilityState='visible';h.event('visibilitychange');
+  h.run('beep()');assert.equal(h.count('stall-detected'),0,'visibility changes discard the old baseline');
+  h.contexts[0].state='interrupted';h.contexts[0].onstatechange?.();h.run('beep()');await h.flush();
+  h.advance(5000);h.run('beep()');assert.equal(h.count('stall-detected'),0,'a legitimate resume starts a fresh baseline');
+  assert.equal(h.contexts.length,1);
+});
+test('gestures repair a frozen clock only during a workout, and rests/reps/caps never attempt a tone',async()=>{
+  const h=stallHarness();h.event('click');h.advance(2000);h.event('click');await h.flush();
+  assert.equal(h.count('stall-detected'),0,'outside a workout a gesture does not recover');
+  h.inWorkout();h.event('click');h.advance(600);h.event('click');await h.flush();
+  assert.equal(h.count('stall-detected'),1);assert.equal(h.count('recovery-suspend'),1);
+  const quiet=stallHarness();quiet.run('beep()');
+  quiet.run(`workoutState={mode:'generated',running:true,paused:false};generatorState.timeline=[{kind:'rest',protocol:'ordinary'}];generatorState.timelineIndex=0;var c=GarageFitTimedCues.createCountdown();exerciseCountdownTick(c,3,false);exerciseCountdownTick(c,2,false);`);
+  quiet.advance(1000);quiet.run(`exerciseCountdownTick(GarageFitTimedCues.createCountdown(),3,false)`);
+  assert.equal(quiet.count('stall-detected'),0);assert.equal(quiet.count('tick-scheduled'),0);
+});
+test('recovery events stay within the diagnostic privacy and size limits',async()=>{
+  const h=stallHarness();h.run('beep()');
+  for(let i=0;i<30;i++){h.advance(600);h.run('beep()');await h.flush()}
+  const events=h.app.playerAudioDiagnostics(),report=h.app.playerAudioReport();
+  assert.ok(events.length<=40&&Buffer.byteLength(report,'utf8')<=8192);
+  assert.ok(events.every(e=>/^[a-z-]{1,48}$/.test(e.event)&&!('name'in e)));
+  assert.match(report,/Device audibility: unknown/);
+});

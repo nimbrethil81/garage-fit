@@ -102,6 +102,13 @@ clearance and wake-lock separately when affected.
 - Web Audio is separate from speech. Use trusted-gesture unlock/resume and request
   the playback session type when supported. Recover suspended, interrupted or
   closed contexts as allowed. A delayed resume never replays dropped audio.
+  A context reporting `running` whose `currentTime` has not advanced across
+  samples at least 500ms apart (taken only at a cue attempt or a workout gesture)
+  is treated as stalled: that cue is skipped, scheduled nodes are silenced first,
+  then one suspend/resume and at most one recreation are allowed per failure
+  episode. Only a running context seen to advance restores the allowance.
+  Never schedule on, or resume work for, an obsolete context. The ready phase
+  says only "Get ready."; the full announcement is made at work start.
   Final 3/2/1 ticks are for active timed work only, excluding rep work, setup,
   transitions, recovery and AMRAP/density cap clocks. Retain established start,
   end and completion signals, and invalidate stale callbacks across pause,
