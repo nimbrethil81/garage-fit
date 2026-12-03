@@ -192,11 +192,10 @@ test('the replacement context is created only after the old one has closed',asyn
   h.contexts[0].hold.closeSettle.yes();await h.flush();
   assert.equal(h.contexts.length,2);assert.equal(h.contexts[1].state,'running');
 });
-test('a failed close still replaces the context and quietens the old one; pending promises are not duplicated',async()=>{
+test('a failed close fails quietly without a replacement; pending promises are not duplicated',async()=>{
   const h=stallHarness();h.run('beep()');h.contexts[0].hold.close='reject';
   for(let i=0;i<3;i++){h.advance(600);h.run('beep()');await h.flush()}
-  assert.ok(h.names().includes('recovery-failed'));assert.equal(h.contexts.length,2);
-  assert.ok(h.calls.filter(c=>c==='suspend:0').length>=2,'old context is suspended again after a failed close');
+  assert.ok(h.names().includes('recovery-failed'));assert.equal(h.contexts.length,1);
   const pending=stallHarness();pending.run('beep()');pending.contexts[0].hold.suspend='manual';
   for(let i=0;i<5;i++){pending.advance(600);pending.run('beep()')}
   assert.equal(pending.calls.filter(c=>c==='suspend:0').length,1,'an unresolved suspend is not requested again');
@@ -246,17 +245,16 @@ test('recovery events stay within the diagnostic privacy and size limits',async(
 // #388 controller findings on PR #444: safe disposal before replacement; no permanently busy recovery.
 const frozenCue=async(h,n=1)=>{for(let i=0;i<n;i++){h.advance(600);h.run('beep()');await h.flush()}};
 const liveContexts=h=>h.contexts.filter(c=>c.state!=='closed');
-test('an unresolved close never permits a second live context, even after the operation timeout; a late close completes the replacement once',async()=>{
+test('an unresolved close never permits a second live context, even after the operation bound; a late close completes the replacement once',async()=>{
   const h=stallHarness();h.run('beep()');h.contexts[0].hold.close='manual';
-  await frozenCue(h);h.contexts[0].hold.suspend='manual';await frozenCue(h,2);assert.ok(h.calls.includes('close:0'));
+  await frozenCue(h,3);assert.ok(h.calls.includes('close:0'));
   h.advance(5000);h.run('beep()');h.event('click');await h.flush();
-  assert.equal(h.contexts.length,1,'no replacement while the old context is not provably closed or suspended');
-  assert.equal(h.calls.filter(c=>c==='suspend:0').length,2,'after the bound, the old context is asked to suspend');
+  assert.equal(h.contexts.length,1,'no replacement while closure is unconfirmed');
   assert.equal(h.contexts[0].sounds.filter(s=>s.started&&!s.disconnected).length,0);
   h.contexts[0].hold.closeSettle.yes();await h.flush();
   assert.equal(h.contexts.length,2);assert.equal(liveContexts(h).length,1);
 });
-test('a rejected close with a failed fallback suspension leaves recovery blocked rather than overlapping contexts',async()=>{
+test('a rejected close leaves recovery blocked rather than creating overlapping contexts',async()=>{
   const h=stallHarness();h.run('beep()');h.contexts[0].hold.close='reject';
   await frozenCue(h);                                  // suspend/resume succeeds
   h.contexts[0].hold.suspend='reject';
@@ -266,13 +264,7 @@ test('a rejected close with a failed fallback suspension leaves recovery blocked
   assert.ok(h.names().includes('recovery-failed'));
   assert.equal(h.allSounds().filter(s=>s.started&&!s.disconnected).length,0,'cues are skipped, nothing is left audible');
 });
-test('a rejected close followed by a successful fallback suspension replaces the context once',async()=>{
-  const h=stallHarness();h.run('beep()');h.contexts[0].hold.close='reject';
-  await frozenCue(h,3);
-  assert.equal(h.contexts.length,2);assert.equal(h.contexts[0].state,'suspended');
-  assert.equal(h.calls.filter(c=>c==='new:1').length,1);
-});
-test('a successful suspension with an unresolved resume does not leave recovery busy: a trusted gesture retries, and expiry frees non-gesture callers',async()=>{
+test('a successful suspension with an unresolved resume does not stack cue-triggered resumes; a trusted gesture takes it over',async()=>{
   const h=stallHarness();h.run('beep()');h.contexts[0].hold.resume='manual';
   await frozenCue(h);assert.equal(h.contexts[0].state,'suspended');
   assert.equal(h.calls.filter(c=>c==='resume:0').length,1);
@@ -280,9 +272,6 @@ test('a successful suspension with an unresolved resume does not leave recovery 
   h.event('touchend');await h.flush();
   assert.equal(h.calls.filter(c=>c==='resume:0').length,2,'a trusted gesture issues its own resume');
   h.contexts[0].hold.resumeSettle.yes();await h.flush();assert.equal(h.contexts[0].state,'running');
-  const late=stallHarness();late.run('beep()');late.contexts[0].hold.resume='manual';
-  await frozenCue(late);late.advance(3000);late.run('beep()');
-  assert.equal(late.calls.filter(c=>c==='resume:0').length,2,'after the bound, ordinary recovery resumes without a gesture');
 });
 test('no obsolete tone is scheduled or left connected while recovery or an ordinary resume is pending',async()=>{
   const h=stallHarness();h.run('beep();beep(520,.07,.08,"countdown-tick",3)');
@@ -293,4 +282,49 @@ test('no obsolete tone is scheduled or left connected while recovery or an ordin
   const i=stallHarness();i.run('beep()');i.contexts[0].hold.resume='manual';i.contexts[0].state='interrupted';i.run('beep()');
   assert.ok(i.calls.indexOf('disconnect')>=0&&i.calls.indexOf('disconnect')<i.calls.indexOf('resume:0'),'pending oscillators are invalidated before an ordinary resume');
   await i.flush();assert.equal(i.contexts[0].sounds.filter(s=>s.started).length,1);
+});
+
+// #388 independent review (cycle 2): confirmed closure only; failed resumes stay in the episode; recovery ownership blocks cues.
+test('review 1: replacement requires confirmed closure; rejected or unresolved close never creates a context or suspends as a substitute',async()=>{
+  for(const mode of ['reject','manual']){
+    const h=stallHarness();h.run('beep()');h.contexts[0].hold.close=mode;
+    await frozenCue(h,3);h.advance(5000);h.run('beep()');h.event('click');await h.flush();
+    assert.equal(h.contexts.length,1,mode);
+    assert.equal(h.calls.filter(c=>c==='suspend:0').length,1,'no suspension-only fallback: '+mode);
+    assert.equal(h.allSounds().filter(s=>s.started&&!s.disconnected).length,0);
+    await frozenCue(h,3);assert.equal(h.calls.filter(c=>c.startsWith('close:')).length,1,'closure is attempted once: '+mode);
+  }
+});
+test('review 2: a rejected or expired recovery resume is not retried by cues; the single recreation follows at the next cue; gestures stay bounded',async()=>{
+  for(const mode of ['reject','manual']){
+    const h=stallHarness();h.run('beep()');h.contexts[0].hold.resume=mode;
+    await frozenCue(h);                                  // suspend ok; resume rejected or never settles
+    assert.equal(h.contexts[0].state,'suspended',mode);
+    if(mode==='manual'){h.advance(3000)}                 // the operation bound passes
+    assert.equal(h.calls.filter(c=>c.startsWith('close:')).length,0);
+    h.run('beep()');await h.flush();                     // next safe opportunity: one recreation
+    assert.equal(h.calls.filter(c=>c==='resume:0').length,1,'no cue-triggered resume attempts: '+mode);
+    assert.equal(h.calls.filter(c=>c==='close:0').length,1,mode);
+    await frozenCue(h,5);
+    assert.equal(h.calls.filter(c=>c==='resume:0').length,1,mode);
+    assert.equal(h.calls.filter(c=>c==='close:0').length,1,'one recreation per episode: '+mode);
+    assert.equal(h.contexts.length,2);assert.equal(liveContexts(h).length,1);
+  }
+  const g=stallHarness();g.run('beep()');g.contexts[0].hold.resume='reject';await frozenCue(g);
+  g.contexts[0].hold.resume=undefined;g.event('touchend');await g.flush();
+  assert.equal(g.calls.filter(c=>c==='resume:0').length,2,'a trusted gesture may still retry once per gesture');
+  assert.equal(g.contexts[0].state,'running');assert.equal(g.contexts.length,1);
+});
+test('review 3: while recovery owns a context no cue is scheduled, whatever baseline resets or lifecycle events occur; obsolete nodes stay silent when rendering resumes',async()=>{
+  const h=stallHarness();h.run('beep();beep(520,.07,.08,"countdown-tick",2)');
+  h.contexts[0].hold.suspend='manual';
+  await frozenCue(h);                                    // stall confirmed; recovery now owns the context
+  const started=()=>h.contexts[0].sounds.filter(s=>s.started).length,before=started();
+  for(const event of ['visibilitychange','visibilitychange'])h.event(event);   // baseline reset
+  h.contexts[0].onstatechange?.();
+  h.advance(100);h.run('beep()');h.run('beep()');h.advance(700);h.run('beep()');await h.flush();
+  assert.equal(started(),before,'nothing scheduled while recovery owns the context');
+  h.contexts[0].hold.suspendSettle.yes();await h.flush();   // suspend completes, resume follows
+  assert.equal(h.contexts[0].state,'running');
+  assert.ok(h.contexts[0].sounds.every(s=>s.disconnected&&s.stopped),'no obsolete node can sound when rendering resumes');
 });
