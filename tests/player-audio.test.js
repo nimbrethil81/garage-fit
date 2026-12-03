@@ -115,16 +115,16 @@ test('formatted audio history truncates to 8 KB independently of the event ring'
 });
 
 // #388 Strand A: bounded recovery of a context that reports running while its render clock is frozen.
-function stallHarness({running=true}={}){
+function stallHarness({running=true,replacementState='running',replacementHold}={}){
   const events={},contexts=[],calls=[];let now=1000;
   const app=loadAppContext(new Map(),{configure(c){
     c.performance={now:()=>now};
     c.document.addEventListener=(name,cb)=>{(events[name]??=[]).push(cb)};
     c.AudioContext=class {
       constructor(){
-        this.state=running?'running':'suspended';this.currentTime=0;this.destination={};this.index=contexts.length;this.hold={};this.sounds=[];contexts.push(this);calls.push('new:'+this.index);
+        this.index=contexts.length;this.state=this.index===0?(running?'running':'suspended'):replacementState;this.currentTime=0;this.destination={};this.hold=this.index>0&&replacementHold?{resume:replacementHold}:{};this.sounds=[];contexts.push(this);calls.push('new:'+this.index);
       }
-      op(name,next){calls.push(name+':'+this.index);return new Promise((yes,no)=>{const settle={yes:()=>{if(next)this.state=next;yes()},no};if(this.hold[name]==='manual')this.hold[name+'Settle']=settle;else if(this.hold[name]==='reject')no(new Error('NotAllowedError'));else settle.yes()})}
+      op(name,next){calls.push(name+':'+this.index);return new Promise((yes,no)=>{const settle={yes:()=>{if(next)this.state=next;yes()},no};if(this.hold[name]==='manual'){this.hold[name+'Settle']=settle;(this.hold[name+'All']??=[]).push(settle)}else if(this.hold[name]==='reject')no(new Error('NotAllowedError'));else settle.yes()})}
       suspend(){return this.op('suspend','suspended')}
       resume(){return this.op('resume','running')}
       close(){return this.op('close','closed')}
@@ -327,4 +327,53 @@ test('review 3: while recovery owns a context no cue is scheduled, whatever base
   h.contexts[0].hold.suspendSettle.yes();await h.flush();   // suspend completes, resume follows
   assert.equal(h.contexts[0].state,'running');
   assert.ok(h.contexts[0].sounds.every(s=>s.disconnected&&s.stopped),'no obsolete node can sound when rendering resumes');
+});
+
+// #388 owner-approved cycle 3: one resume tracker per context and operation identity.
+const resumes=(h,i)=>h.calls.filter(c=>c==='resume:'+i).length;
+test('trace 1: after a gesture takeover, cues neither stack resumes nor prevent the single recreation',async()=>{
+  const h=stallHarness();h.run('beep()');h.contexts[0].hold.resume='manual';
+  await frozenCue(h);h.event('touchend');await h.flush();
+  await frozenCue(h,8);
+  assert.equal(resumes(h,0),2,'recovery resume plus one gesture request only');
+  assert.equal(h.calls.filter(c=>c==='close:0').length,1,'the single recreation proceeds');
+  assert.equal(h.contexts.length,2);assert.equal(liveContexts(h).length,1);
+});
+test('trace 2: a suspended replacement gets one startup resume, not one per cue',async()=>{
+  const h=stallHarness({replacementState:'suspended',replacementHold:'manual'});h.run('beep()');
+  await frozenCue(h,3);assert.equal(h.contexts.length,2);
+  await frozenCue(h,8);
+  assert.equal(resumes(h,1),1);
+  h.event('touchend');await h.flush();assert.equal(resumes(h,1),2,'a gesture keeps its bounded unlock request');
+  assert.equal(h.calls.filter(c=>c.startsWith('close:')).length,1);
+});
+test('trace 3: the replacement has its own startup resume even though the old context failed',async()=>{
+  const h=stallHarness({replacementState:'suspended'});h.run('beep()');h.contexts[0].hold.resume='reject';
+  await frozenCue(h,2);                                  // recovery resume rejected; recreation at the next cue
+  assert.equal(h.contexts.length,2);
+  assert.equal(resumes(h,1),1,'first foreground resume is not suppressed by the old failure');
+  assert.equal(h.contexts[1].state,'running');
+  assert.equal(h.calls.filter(c=>c==='close:0').length,1);
+});
+test('stale or late settlements by superseded operations change nothing about the current context',async()=>{
+  const h=stallHarness();h.run('beep()');h.contexts[0].hold.resume='manual';
+  await frozenCue(h);h.event('touchend');await h.flush();            // recovery resume, then a gesture supersedes it
+  const [recovery,gesture]=h.contexts[0].hold.resumeAll;
+  recovery.no(new Error('late rejection'));await h.flush();
+  assert.ok(!h.names().includes('resume-failed'),'a superseded rejection is ignored');
+  await frozenCue(h,1);assert.equal(h.calls.filter(c=>c==='close:0').length,0,'it did not mark the current operation failed');
+  gesture.yes();await h.flush();assert.equal(h.contexts[0].state,'running');
+  recovery.yes();await h.flush();assert.equal(h.contexts[0].state,'running');
+  assert.equal(resumes(h,0),2);assert.equal(h.contexts.length,1);
+  // An expired request's late success is ignored too: the failure stays in the episode and recreation follows.
+  const e=stallHarness();e.run('beep()');e.contexts[0].hold.resume='manual';
+  await frozenCue(e);e.advance(3000);e.run('beep()');await e.flush();
+  e.contexts[0].hold.resumeAll[0].yes();await e.flush();
+  assert.equal(e.calls.filter(c=>c==='close:0').length,1);assert.equal(resumes(e,0),1);
+});
+test('ordinary interrupted contexts keep main behaviour: one pending request at a time, retried after a settled rejection',async()=>{
+  const h=stallHarness();h.run('beep()');h.contexts[0].state='interrupted';h.contexts[0].hold.resume='manual';
+  h.run('beep()');h.run('beep()');h.event('visibilitychange');assert.equal(resumes(h,0),1,'no stacking on a pending request');
+  h.contexts[0].hold.resumeSettle.no(new Error('NotAllowedError'));await h.flush();
+  h.run('beep()');assert.equal(resumes(h,0),2,'retried after the rejection settled');
 });

@@ -1302,7 +1302,10 @@ function prepareAudioSession(){
 // restored only when a running context is next seen to advance. Obsolete cues are skipped, never replayed.
 const AUDIO_STALL_MS=500,AUDIO_OPERATION_MS=2500;
 let audioHealth={ctx:null,clock:0,at:0};
-let audioEpisode={suspended:false,recreated:false,busy:null,busyAt:0,failed:false,exhausted:false};
+let audioEpisode={suspended:false,recreated:false,exhausted:false};
+// One record per context tracks its native resume by operation identity (`token`). Completions that
+// no longer match (superseded by a gesture, expired, or for a replaced context) change nothing.
+let audioOp={ctx:null,token:0,at:0,pending:false,failed:false,spent:false,recovery:false};
 let audioReplacing=false;
 const audioNodes=new Set();
 function discardAudioNodes(){
@@ -1321,19 +1324,26 @@ function sampleAudioClock(ctx){
   if(audioHealth.ctx!==ctx){audioHealth={ctx,clock:time,at:now};return 'baseline'}
   if(time>audioHealth.clock){
     audioHealth.clock=time;audioHealth.at=now;
-    audioEpisode.suspended=false;audioEpisode.recreated=false;audioEpisode.failed=false;audioEpisode.exhausted=false;
+    audioEpisode.suspended=false;audioEpisode.recreated=false;audioEpisode.exhausted=false;
     return 'healthy';
   }
   return now-audioHealth.at>=AUDIO_STALL_MS?'stalled':'pending';
 }
-// Recovery owns a context from its suspend until its resume settles, fails or passes the bound. An
-// expired or failed operation stays inside the same episode: it is never retried by cues.
-function recoveryOwns(ctx){
-  const operation=audioEpisode.busy;
-  if(!operation||operation.ctx!==ctx)return false;
-  if(workoutNow()-audioEpisode.busyAt<AUDIO_OPERATION_MS)return true;
-  audioEpisode.busy=null;audioEpisode.failed=true;return false;
+function opFor(ctx){
+  if(audioOp.ctx!==ctx)audioOp={ctx,token:0,at:0,pending:false,failed:false,spent:false,recovery:false};
+  const op=audioOp;
+  // A request that outlives the bound has failed; its late completion is ignored.
+  if(op.pending&&workoutNow()-op.at>=AUDIO_OPERATION_MS){op.pending=false;op.recovery=false;op.failed=true;op.token++}
+  return op;
 }
+function startOp(op,recovery){op.token++;op.pending=true;op.at=workoutNow();op.spent=true;op.failed=false;op.recovery=recovery;return op.token}
+function settleOp(op,token,ok){
+  if(op.token!==token)return false;
+  op.pending=false;op.recovery=false;op.failed=!ok;if(ok)op.spent=false;
+  return true;
+}
+// Recovery owns a context from its suspend until its resume settles, fails or passes the bound.
+function recoveryOwns(ctx){const op=opFor(ctx);return op.pending&&op.recovery}
 function handleAudioStall(ctx){
   recordPlayerAudio('stall-detected');
   discardAudioNodes();
@@ -1344,22 +1354,34 @@ function handleAudioStall(ctx){
   if(!episode.exhausted){episode.exhausted=true;recordPlayerAudio('recovery-exhausted')}
 }
 function suspendResumeAudio(ctx){
-  const episode=audioEpisode,operation={ctx};episode.busy=operation;episode.busyAt=workoutNow();
+  const op=opFor(ctx),token=startOp(op,true);
   recordPlayerAudio('recovery-suspend');
   let suspended;try{suspended=Promise.resolve(ctx.suspend())}catch(error){suspended=Promise.reject(error)}
   suspended.then(()=>{
-    if(audioCtx!==ctx||episode.busy!==operation)return;
+    if(op.token!==token||audioCtx!==ctx)return;
     recordPlayerAudio('recovery-resume');
     discardAudioNodes();
     return ctx.resume();
   }).then(()=>{
-    if(episode.busy!==operation)return;
-    episode.busy=null;
-    if(audioCtx===ctx)audioHealth.ctx=null;
+    if(settleOp(op,token,true)&&audioCtx===ctx)audioHealth.ctx=null;
   },error=>{
-    recordPlayerAudio('recovery-failed',error);
-    if(episode.busy===operation){episode.busy=null;episode.failed=true}
+    if(settleOp(op,token,false))recordPlayerAudio('recovery-failed',error);
   });
+}
+// The only automatic or gesture resume of a suspended/interrupted context. Automatic requests never
+// stack on a pending one, and within an active recovery episode a context gets one automatic attempt
+// (a replacement therefore has its own). A trusted gesture may always issue one request and supersedes
+// any pending one. Sounds are never queued on these promises.
+function requestAudioResume(ctx,gesture){
+  const op=opFor(ctx);
+  if(!gesture&&(op.pending||(op.spent&&audioEpisode.suspended)))return;
+  const token=startOp(op,false);
+  recordPlayerAudio('resume-request');
+  Promise.resolve(ctx.resume()).then(()=>{
+    if(!settleOp(op,token,true))return;
+    if(audioCtx===ctx)audioHealth.ctx=null;
+    recordPlayerAudio('resume-settled');
+  },error=>{if(settleOp(op,token,false))recordPlayerAudio('resume-failed',error)});
 }
 function replaceAudioContext(old){
   recordPlayerAudio('recovery-recreate');
@@ -1387,15 +1409,7 @@ function prepareAudio(create=false,gesture=false){
     }
     if((audioCtx.state==='suspended'||audioCtx.state==='interrupted')){
       audioHealth.ctx=null;discardAudioNodes();
-      // Cues never stack a resume on recovery's own, nor retry one that failed or expired in this
-      // episode. Only a trusted gesture (one request per gesture) takes the operation over.
-      const ctx=audioCtx;
-      if(!gesture&&(recoveryOwns(ctx)||audioEpisode.failed))return ctx;
-      if(audioEpisode.busy?.ctx===ctx)audioEpisode.busy=null;
-      // Resume inside the gesture when possible. Never queue sounds on this promise:
-      // a later successful unlock must not replay an old tick or completion chime.
-      recordPlayerAudio('resume-request');
-      Promise.resolve(ctx.resume()).then(()=>{if(audioCtx===ctx){audioHealth.ctx=null;if(gesture)audioEpisode.failed=false}recordPlayerAudio('resume-settled')},error=>{if(audioEpisode.suspended)audioEpisode.failed=true;recordPlayerAudio('resume-failed',error)});
+      requestAudioResume(audioCtx,gesture);
     }
     return audioCtx;
   }catch(error){recordPlayerAudio('prepare-failed',error);return null}
@@ -1422,7 +1436,7 @@ function beep(freq=880,dur=.12,volume=.15,role=freq===660?'phase-cue':'chime',po
     if(!ctx||ctx.state!=='running'){
       // A failed or expired recovery resume leaves a suspended context that can never read as stalled:
       // take the episode's single recreation at this safe opportunity.
-      if(ctx&&audioEpisode.failed&&!audioEpisode.recreated){audioEpisode.recreated=true;replaceAudioContext(ctx)}
+      if(ctx&&opFor(ctx).failed&&audioEpisode.suspended&&!audioEpisode.recreated){audioEpisode.recreated=true;replaceAudioContext(ctx)}
       skipped();return;
     }
     if(sampleAudioClock(ctx)==='stalled'){handleAudioStall(ctx);skipped();return;}
