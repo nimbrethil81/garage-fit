@@ -379,7 +379,7 @@ function loadApp(options = {}) {
   if (options.random) { context.Math = Object.create(Math); context.Math.random = options.random; }
   context.window = context; context.globalThis = context;
   vm.createContext(context);
-  for (const file of ['data/equipment.js', 'data/exercises.js', 'data/workouts.js', 'data/workout-families.js', 'js/workout-families.js', 'js/generator.js', 'js/equipment-cues.js', 'js/routine-generator.js', 'js/desk-break.js', 'js/ab-blast.js', 'js/evening-reset.js', 'js/low-impact.js', 'js/training-history.js', 'js/timed-cues.js', 'js/speech-voices.js', 'js/completion-signal.js', 'js/coach-model.js', 'js/coach-store.js', 'js/first-use.js', 'js/session-tracker.js', 'js/coach-recovery.js', 'js/coach-progress-ui.js', 'js/workout-preview.js', 'js/masthead.js', 'js/back-navigation.js', 'js/progress-ui.js']) {
+  for (const file of ['data/equipment.js', 'data/exercises.js', 'data/workouts.js', 'data/workout-families.js', 'js/workout-families.js', 'js/generator.js', 'js/equipment-cues.js', 'js/routine-generator.js', 'js/desk-break.js', 'js/ab-blast.js', 'js/low-impact.js', 'js/training-history.js', 'js/timed-cues.js', 'js/speech-voices.js', 'js/completion-signal.js', 'js/coach-model.js', 'js/coach-store.js', 'js/first-use.js', 'js/session-tracker.js', 'js/coach-recovery.js', 'js/coach-progress-ui.js', 'js/workout-preview.js', 'js/masthead.js', 'js/back-navigation.js', 'js/progress-ui.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
   }
   const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
@@ -409,9 +409,9 @@ test('the Workouts card communicates a generated 10–30 minute bodyweight worko
   const { ui } = loadApp({ random: seeded(21) });
   assert.deepEqual({ ...ui.cardMeta.lowImpact }, { name: 'Low Impact', kicker: 'Small space', number: '10–30', format: 'Quiet full-body · No equipment', summary: '10–30 min · Bodyweight', generated: true, range: true });
   const source = fs.readFileSync(path.join(root, 'js/workouts-ui.js'), 'utf8');
-  assert.match(source, /\['abBlast','lowImpact','eveningFullBodyReset','postRunReset'\]/);
+  assert.match(source, /\['abBlast','lowImpact','postRunReset'\]/);
   assert.match(source, /if\(meta\.range\)button\.querySelector\('\.workout-number'\)\.classList\.add\('workout-number-range'\)/);
-  assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /<script src="js\/evening-reset.js"><\/script>\n<script src="js\/low-impact.js"><\/script>/);
+  assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /<script src="js\/ab-blast.js"><\/script>\n<script src="js\/low-impact.js"><\/script>/);
 });
 
 test('detail opens at 20 minutes with an accessible duration choice and a full preview', () => {
@@ -441,7 +441,7 @@ test('detail opens at 20 minutes with an accessible duration choice and a full p
   assert.ok(definition.exercises.some(ex => ex.note === 'Back to standing'));
   assert.ok(definition.exercises.some(ex => ex.note === 'Cool-down · 2 min'));
   // The selector exists only on Low Impact; other specialist details are unchanged.
-  ui.openWorkoutDetail('eveningFullBodyReset');
+  ui.openWorkoutDetail('abBlast');
   assert.equal(elements.lowImpactDuration.classList.contains('hidden'), true);
   assert.equal(elements.challenge300Error.textContent, '');
   ui.openWorkoutDetail('postRunReset');

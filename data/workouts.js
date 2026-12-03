@@ -95,15 +95,6 @@
         { id:'flutter-kicks', name:'Flutter kicks', durationSeconds:40 }
       ]
     },
-    // GF-EVENING1 (#394): identity only. js/evening-reset.js composes each six-minute
-    // plan for preview, and Start plays exactly that validated plan.
-    eveningFullBodyReset: {
-      id: 'eveningFullBodyReset',
-      name: 'Evening Full-Body Reset',
-      generated: true,
-      termination: { type:'fixed-sequence', durationSeconds:360 },
-      exercises: []
-    },
     // GF-LOW1 (#421): identity only. js/low-impact.js composes a 10, 15, 20 or 30-minute
     // plan for preview, and Start plays exactly that validated plan.
     lowImpact: {
