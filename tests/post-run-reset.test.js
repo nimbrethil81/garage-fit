@@ -48,7 +48,7 @@ test('recency tolerates blocked or malformed storage',()=>{
   GarageFitPostRunStretch.recordStarted(null,workout);
 });
 
-// ---- Full playback simulation (mirrors the harness used by tests/evening-full-body-reset.test.js) ----
+// ---- Full playback simulation (mirrors the harness used by tests/desk-break-playback.test.js) ----
 
 class ClassList {
   constructor() { this.values = new Set(); }
@@ -96,7 +96,7 @@ function loadApp() {
   };
   context.window = context; context.globalThis = context;
   vm.createContext(context);
-  for (const file of ['data/equipment.js','data/exercises.js','data/workouts.js','data/workout-families.js','js/workout-families.js','js/generator.js','js/equipment-cues.js','js/routine-generator.js','js/desk-break.js','js/ab-blast.js','js/evening-reset.js','js/training-history.js','js/timed-cues.js','js/speech-voices.js','js/completion-signal.js','js/coach-model.js','js/coach-store.js','js/first-use.js','js/session-tracker.js','js/workout-preview.js','js/masthead.js','js/back-navigation.js','js/progress-ui.js']) {
+  for (const file of ['data/equipment.js','data/exercises.js','data/workouts.js','data/workout-families.js','js/workout-families.js','js/generator.js','js/equipment-cues.js','js/routine-generator.js','js/desk-break.js','js/ab-blast.js','js/training-history.js','js/timed-cues.js','js/speech-voices.js','js/completion-signal.js','js/coach-model.js','js/coach-store.js','js/first-use.js','js/session-tracker.js','js/workout-preview.js','js/masthead.js','js/back-navigation.js','js/progress-ui.js']) {
     vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename:file });
   }
   const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
@@ -129,7 +129,7 @@ test('preview launches the same plan and completes every timed step exactly once
   assert.equal(elements.doneTitle.textContent,'Post Run Stretch Complete');
 });
 
-test('the timed-sequence player suppresses Ab Blast instructions; the Evening Full-Body Reset player retains them',()=>{
+test('the timed-sequence player suppresses Ab Blast instructions',()=>{
   const ab=loadApp(),abUi=ab.context.GarageFitWorkoutUI;
   let seed=1;
   ab.context.Math=Object.create(Math);
@@ -152,23 +152,15 @@ test('the timed-sequence player suppresses Ab Blast instructions; the Evening Fu
   const abCue=abTarget.name+'. '+abTarget.work+' seconds';
   assert.ok(ab.spoken.includes(abCue));
   assert.ok(!ab.spoken.includes(ab.context.GarageFitData.exercises[abTarget.id].instruction));
+});
 
-  const evening=loadApp(),eveningUi=evening.context.GarageFitWorkoutUI,eveningCatalogue=evening.context.GarageFitData.exercises;
-  // Regenerate the preview until it contains a narrated exercise, then play to it.
-  eveningUi.openWorkoutDetail('eveningFullBodyReset');
-  for(guard=0;!eveningUi.detailDefinition('eveningFullBodyReset').exercises.some(ex=>eveningCatalogue[ex.id].voiceInstruction);guard++){
-    assert.ok(guard<50,'a preview includes a narrated exercise');
-    eveningUi.openWorkoutDetail('eveningFullBodyReset');
-  }
-  eveningUi.startSelectedWorkout();
-  const narrated=vm.runInContext('state.list',evening.context).find(ex=>eveningCatalogue[ex.id].voiceInstruction);
-  guard=0;
-  while(vm.runInContext('state.phase',evening.context)!=='work'||vm.runInContext('state.list[state.idx].id',evening.context)!==narrated.id){
-    assert.ok(guard++<40,'player reaches the narrated Evening exercise');
-    const timer=vm.runInContext('state.timer',evening.context),remaining=vm.runInContext('state.remaining',evening.context);
-    tick(evening.intervals,timer,remaining);
-  }
-  assert.ok(evening.spoken.includes(eveningCatalogue[narrated.id].instruction));
+test('retired Evening Full-Body Reset has no preview or launch path and starts nothing (#439)',()=>{
+  const {context,intervals}=loadApp(),ui=context.GarageFitWorkoutUI;
+  assert.equal(ui.detailDefinition('eveningFullBodyReset'),null);
+  assert.doesNotThrow(()=>ui.openWorkoutDetail('eveningFullBodyReset'));
+  assert.doesNotThrow(()=>ui.startFixedSequenceWorkout('eveningFullBodyReset'));
+  assert.equal(vm.runInContext('state.running',context),false);
+  assert.equal(intervals.size,0);assert.equal(context.localStorage.getItem('gf_evening_reset_recent_v1'),null);
 });
 
 test('fixed stretch timer ignores queued callbacks and rapid Next at boundaries',()=>{
@@ -202,12 +194,11 @@ test('existing fixed workouts remain unaffected by the new fixed-sequence engine
   const cindy = GarageFitData.fixedWorkouts.cindy;
   const abBlast = GarageFitData.fixedWorkouts.abBlast;
   const workout300 = GarageFitData.fixedWorkouts.workout300;
-  const evening = GarageFitData.fixedWorkouts.eveningFullBodyReset;
   assert.equal(cindy.termination.type, 'amrap');
   assert.equal(abBlast.termination.type, 'timed-sequence');
   assert.equal(workout300.termination.type, 'fixed-rounds');
-  assert.equal(evening.termination.type, 'fixed-sequence');
-  assert.equal(evening.termination.durationSeconds, 360);
+  assert.equal(GarageFitData.fixedWorkouts.postRunReset.termination.type, 'fixed-sequence');
+  assert.equal(GarageFitData.fixedWorkouts.eveningFullBodyReset, undefined, 'retired in #439');
 });
 
 test('stretch pause preserves time, resume advances and exit invalidates old ticks',()=>{
@@ -248,12 +239,10 @@ function runToEnd(context,intervals){
 }
 function startSpecialist(c,id){
   if(id==='deskBreak')return c.GarageFitWorkoutUI.startDeskBreak();
-  if(id==='eveningFullBodyReset'){c.GarageFitWorkoutUI.openWorkoutDetail(id);return c.GarageFitWorkoutUI.startSelectedWorkout();}
   return c.GarageFitWorkoutUI.startFixedSequenceWorkout(id);
 }
-const SPECIALIST_SECTIONS={deskBreak:()=>'movement-break',postRunReset:()=>'cooldown',
-  eveningFullBodyReset:(ex)=>ex.cooldown?'cooldown':'movement-break'};
-for(const id of ['deskBreak','postRunReset','eveningFullBodyReset']){
+const SPECIALIST_SECTIONS={deskBreak:()=>'movement-break',postRunReset:()=>'cooldown'};
+for(const id of ['deskBreak','postRunReset']){
   const start=c=>startSpecialist(c,id);
   test(id+' saves actual occurrences once, with non-Main evidence and no Coach draft writes',async()=>{
     const {context,intervals}=loadApp();
@@ -268,7 +257,7 @@ for(const id of ['deskBreak','postRunReset','eveningFullBodyReset']){
     runToEnd(context,intervals);oldTick();
     const results=await saved(context);assert.equal(results.length,1);
     const result=results[0];assert.equal(result.source,'fixed');assert.equal(result.workoutId,id);
-    assert.equal(result.finalStatus,'completed');assert.equal(result.plannedWork.length,id==='deskBreak'?6:id==='postRunReset'?10:list.length);
+    assert.equal(result.finalStatus,'completed');assert.equal(result.plannedWork.length,id==='deskBreak'?6:10);
     assert.deepEqual(Array.from(result.plannedWork,p=>p.exerciseId),Array.from(list,e=>e.id));
     assert.equal(result.performedWork.length,result.plannedWork.length);
     result.performedWork.forEach((p,i)=>{assert.equal(p.status,'completed');assert.equal(p.sets[0].seconds,list[i].work);assert.equal(p.sets[0].reps,undefined);});
@@ -276,14 +265,6 @@ for(const id of ['deskBreak','postRunReset','eveningFullBodyReset']){
     assert.equal(new Set(result.plannedWork.map(p=>p.occurrenceId)).size,result.plannedWork.length);
     assert.ok(result.plannedWork.every(p=>p.section===SPECIALIST_SECTIONS[id](context.GarageFitData.exercises[p.exerciseId])));
     if(id==='postRunReset')assert.deepEqual(Array.from(result.plannedWork,p=>p.prescription.side),Array.from({length:10},(_,i)=>i%2?'left':'right'));
-    if(id==='eveningFullBodyReset'){
-      const plan=JSON.parse(context.localStorage.getItem('gf_evening_reset_recent_v1')).at(-1);
-      assert.deepEqual(plan,[...new Set(list.map(e=>e.id))]);
-      assert.deepEqual(Array.from(result.plannedWork,p=>p.prescription.side||null),Array.from(list,e=>/ - Right$/.test(e.name)?'right':/ - Left$/.test(e.name)?'left':null));
-      assert.equal(result.actualDurationSeconds,363);
-      assert.equal(context.GarageFitProgressUI.label(result),'Evening Full-Body Reset');
-      assert.equal(context.GarageFitProgressUI.classification(result),'Recovery');
-    }
     const history=context.GarageFitTrainingHistory.createHistory(results,context.GarageFitData.exercises);
     assert.equal(history.recentTrainingSummary().sessions.length,0);
     assert.equal(history.recentTrainingSummary({sections:['movement-break','cooldown']}).sessions.length,1);
@@ -316,13 +297,13 @@ for(const id of ['deskBreak','postRunReset','eveningFullBodyReset']){
     context.goWorkouts();stale();assert.equal((await saved(context)).length,0);
     start(context);context.localStorage.setItem=()=>{throw Error('blocked');};
     runToEnd(context,intervals);await settleHistory();
-    assert.equal(elements.doneTitle.textContent,({deskBreak:'Desk Break',postRunReset:'Post Run Stretch',eveningFullBodyReset:'Evening Full-Body Reset'})[id]+' Complete');
+    assert.equal(elements.doneTitle.textContent,({deskBreak:'Desk Break',postRunReset:'Post Run Stretch'})[id]+' Complete');
     assert.match(elements.doneSub.textContent,/History could not be saved/);
   });
 }
 
 test('rapidly skipping every specialist occurrence records no performed credit',async()=>{
-  for(const id of ['deskBreak','postRunReset','eveningFullBodyReset']){
+  for(const id of ['deskBreak','postRunReset']){
     const {context,intervals}=loadApp();
     startSpecialist(context,id);
     let count=0;
@@ -337,7 +318,7 @@ test('rapidly skipping every specialist occurrence records no performed credit',
 });
 
 test('tracked specialist completion acknowledges first use, while skipped-only and failed saves do not',async()=>{
-  for(const id of ['deskBreak','postRunReset','eveningFullBodyReset'])for(const kind of ['performed','skipped','failed']){
+  for(const id of ['deskBreak','postRunReset'])for(const kind of ['performed','skipped','failed']){
     const {context,intervals,elements}=loadApp();
     await vm.runInContext('firstUse.ready',context);
     if(kind==='failed'){

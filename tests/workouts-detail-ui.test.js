@@ -124,9 +124,12 @@ test('generated cards share the exact decorative shuffle symbol and accessible d
   const source=fs.readFileSync(path.join(root,'js/workouts-ui.js'),'utf8');
   const context={document:{readyState:'loading'},addEventListener(){}};
   context.window=context;vm.createContext(context);vm.runInContext(source,context);
-  assert.deepEqual(Object.keys(context.GarageFitWorkoutUI.cardMeta).filter(id=>context.GarageFitWorkoutUI.cardMeta[id].generated),['abBlast','workout300','lowImpact','eveningFullBodyReset','postRunReset']);
+  assert.deepEqual(Object.keys(context.GarageFitWorkoutUI.cardMeta).filter(id=>context.GarageFitWorkoutUI.cardMeta[id].generated),['abBlast','workout300','lowImpact','postRunReset']);
   assert.equal(context.GarageFitWorkoutUI.cardMeta.postRunReset.number,'6');
-  assert.deepEqual(Object.fromEntries(Object.entries(context.GarageFitWorkoutUI.cardMeta).filter(([id])=>id!=='postRunReset').map(([id,meta])=>[id,meta.number])),{sevenMinute:'7',abBlast:'5',workout300:'300',lowImpact:'10–30',eveningFullBodyReset:'6'});
+  // PSG-RESET1 (#439): Full-Body Reset is retired; its card is gone and it has no launch path.
+  assert.equal(context.GarageFitWorkoutUI.cardMeta.eveningFullBodyReset,undefined);
+  assert.equal(context.GarageFitWorkoutUI.startEveningReset,undefined);
+  assert.deepEqual(Object.fromEntries(Object.entries(context.GarageFitWorkoutUI.cardMeta).filter(([id])=>id!=='postRunReset').map(([id,meta])=>[id,meta.number])),{sevenMinute:'7',abBlast:'5',workout300:'300',lowImpact:'10–30'});
   // #421: Low Impact shows its duration range rather than a misleading single duration.
   assert.equal(context.GarageFitWorkoutUI.cardMeta.lowImpact.range,true);
   assert.deepEqual(Object.entries(context.GarageFitWorkoutUI.cardMeta).filter(([,meta])=>meta.range).map(([id])=>id),['lowImpact']);

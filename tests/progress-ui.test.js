@@ -169,6 +169,15 @@ test('load relevance uses catalogue descriptors for loaded, band and bodyweight 
 });
 
 
+test('retired Evening Full-Body Reset results remain readable with their label and supporting classification (#439)',async()=>{
+  const p=await ui([fixture('evening',{source:'fixed',workoutId:'eveningFullBodyReset'})]);
+  await p.run("progressUI.open('more')");
+  assert.match(p.text('yourProgressContent'),/Evening Full-Body Reset/);
+  p.run(`globalThis.evening=${JSON.stringify(fixture('evening',{source:'fixed',workoutId:'eveningFullBodyReset'}))}`);
+  assert.equal(p.run('GarageFitProgressUI.label(evening)'),'Evening Full-Body Reset');
+  assert.equal(p.run('GarageFitProgressUI.classification(evening)'),'Recovery');
+  assert.deepEqual(p.json("GarageFitProgressUI.summary([evening],new Date('2026-10-30T12:00:00Z'))"),{week:0,fourWeeks:0});
+});
 test('Ab Blast keeps its identity and supporting core evidence without Main training counts',async()=>{
   const p=await ui([fixture('abs',{source:'fixed',workoutId:'abBlast'})]);
   await p.run("progressUI.open('more')");

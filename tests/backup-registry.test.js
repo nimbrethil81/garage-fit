@@ -37,6 +37,19 @@ test('portable preferences preserve exact bytes, legacy interpretation, first-us
   api.validate([['gf_equipment_inventory', '["rings","dumbbells"]']]);
 });
 
+test('the retired Evening Reset recency key stays a legacy-compatible backup key with no live writer (#439)', () => {
+  const api = registry(), key = 'gf_evening_reset_recent_v1', legacy = '[["cat-cow","glute-stretch"],["retired-exercise"]]';
+  assert.ok(api.keys.includes(key));
+  const entries = [[key, legacy]];
+  assert.equal(api.validate(entries), entries);
+  assert.equal(entries[0][1], legacy, 'old backup bytes are accepted unchanged');
+  assert.throws(() => api.validate([[key, '[["a","a"]]']]));
+  const fs2 = require('node:fs'), path = require('node:path');
+  for (const file of fs2.readdirSync('js').filter(name => name.endsWith('.js')))
+    if (!['backup-registry.js', 'first-use.js'].includes(file))
+      assert.ok(!fs2.readFileSync(path.join('js', file), 'utf8').includes(key), file + ' must not write the legacy key');
+});
+
 test('valid old histories are never truncated to the current recency display limits', () => {
   const api = registry();
   const entries = [

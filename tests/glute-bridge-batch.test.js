@@ -76,11 +76,9 @@ test('Dumbbell wood chop is one continuous 40-second interval with a halfway Cha
   assert.deepEqual(GarageFitTimedCues.takeDueCues(tracker,40),[]);
 });
 
-test('the generated Evening Full-Body Reset no longer prescribes the glute bridge strength set',()=>{
-  // #394 supersedes the fixed seven-exercise prescription with a gentle generated reset.
-  const fixed=GarageFitData.fixedWorkouts.eveningFullBodyReset;
-  assert.deepEqual(fixed.exercises,[]);
-  assert.equal(fixed.termination.type,'fixed-sequence');
+test('the retired Evening Full-Body Reset no longer prescribes the glute bridge strength set',()=>{
+  // #394 replaced the fixed prescription with a generated reset; #439 retired the workout.
+  assert.equal(GarageFitData.fixedWorkouts.eveningFullBodyReset,undefined);
   assert.match(catalogue['glute-bridge'].instruction,/^Lie on your back with knees bent/);
 });
 
