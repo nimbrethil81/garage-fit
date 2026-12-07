@@ -222,6 +222,13 @@
         continue;
       }
       const actual=measured.reduce((sum,value)=>sum+value,0);
+      // An imported mixed-dose occurrence can explicitly be partial even when
+      // its recorded quantity reaches the target. Keep the factual measurement,
+      // but count no completion fraction when it contradicts the recorded status.
+      if(mixed&&item.status==='partial'&&actual>=(seconds||repTarget)) {
+        incompleteEffects=true;
+        continue;
+      }
       if (seconds) {
         const time=Math.min(seconds,actual);
         performedSeconds+=time;

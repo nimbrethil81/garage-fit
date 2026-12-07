@@ -347,13 +347,18 @@
         preview = null;
         throw new Error('The local day changed. Prepare today’s session again.');
       }
-      if (!tracker && preview.plan.prescription.workoutFamilyPlan?.candidates[0]?.emphasis) {
-        const family = preview.plan.prescription.workoutFamilyPlan;
-        const constraints = preview.workout.familyConstraints;
-        const changed = ['excludedExerciseIds','excludedImpact','bodyPositions','movementRoom','technicalPowerConfirmed'].some(key =>
-          JSON.stringify(family[key]) !== JSON.stringify(constraints?.[key]));
-        const validation = root.GarageFitGenerator.validateFamilyWorkout(preview.workout,{catalogue,equipment:preview.today.equipment});
-        if (changed || family.candidates[0].emphasis!==preview.workout.emphasis || !validation.valid) {
+      const family = preview.plan.prescription.workoutFamilyPlan, workout = preview.workout;
+      if (!tracker && (family?.candidates.some(candidate=>candidate.emphasis!=null) || workout.emphasis!=null)) {
+        const delivered = family?.candidates.find(candidate=>candidate.workoutFamilyId===workout.workoutFamilyId
+          && candidate.workoutFamilyVersion===workout.workoutFamilyVersion);
+        const definition = root.GarageFitData.workoutFamilies[delivered?.workoutFamilyId]?.[delivered?.workoutFamilyVersion];
+        const expectedConfirmation = definition?.technicalPowerExerciseId ? family.technicalPowerConfirmed===true : undefined;
+        const constraints = workout.familyConstraints;
+        const changed = ['excludedExerciseIds','excludedImpact','bodyPositions','movementRoom'].some(key =>
+          JSON.stringify(family?.[key]??undefined) !== JSON.stringify(constraints?.[key]))
+          || expectedConfirmation!==constraints?.technicalPowerConfirmed;
+        if (!delivered || changed || (delivered.emphasis??undefined)!==workout.emphasis
+          || !root.GarageFitGenerator.validateFamilyWorkout(workout,{catalogue,equipment:preview.today.equipment}).valid) {
           preview=null; previewKey=null;
           throw new Error('Today’s workout no longer fits the confirmed options. Prepare it again before starting.');
         }
@@ -487,6 +492,7 @@
     async function run(action) {
       if (busy) return; busy = true;
       const focused=document.activeElement, focusLabel=focused?.getAttribute?.('aria-label'), focusText=focused?.textContent;
+      const preparationSlot=focused?.getAttribute?.('data-coach-preparation-swap');
       const messages=['coachError','coachPreviewError','coachResultError','coachProgressError','coachSettingsError'];
       [...messages,'coachPlayerError'].forEach(id => {el(id).textContent='';});
       try { return await action(); }
@@ -495,7 +501,8 @@
         busy = false;
         // A rerender replaces controls; return keyboard focus to the same control.
         if (focused?.isConnected===false) ['coachContent','coachPreviewContent','coachProgressContent','coachSettingsContent'].flatMap(id=>[...el(id).querySelectorAll('button,select,input,summary')])
-          .find(node=>focusLabel ? node.getAttribute('aria-label')===focusLabel : node.textContent===focusText)?.focus();
+          .find(node=>preparationSlot ? node.getAttribute('data-coach-preparation-swap')===preparationSlot
+            : focusLabel ? node.getAttribute('aria-label')===focusLabel : node.textContent===focusText)?.focus();
       }
     }
     function resetOptions() {
@@ -1323,10 +1330,14 @@
         const list=text('ol','preview-list','');
         (part ? part.exercises : []).forEach((exercise,index) => {
           ui.appendSetupTransitions(list,workout,{section:key,exerciseIndex:index});
-          const controls=workout.emphasis&&previewEditing&&['warmup','rampup'].includes(key)
-            ? [rowControl('Swap','Swap '+exercise.name,()=>{
+          const controls=[];
+          if(workout.emphasis&&previewEditing&&['warmup','rampup'].includes(key)) {
+            const swap=rowControl('Swap','Swap '+exercise.name,()=>{
               root.GarageFitGenerator.swapPreparation(workout,key,index,{catalogue,equipment:preview.today.equipment}); renderPreview(preview);
-            })] : undefined;
+            });
+            swap.setAttribute('data-coach-preparation-swap',key+':'+index);
+            controls.push(swap);
+          }
           list.append(ui.exerciseRow({index,name:exercise.name,prescription:ui.formatPrescription(exercise),instruction:catalogue[exercise.id]?.instruction,exerciseId:exercise.id,controls}));
         });
         owned.forEach(item => blockRows(list,blocks[item.blockIndex],item.blockIndex));

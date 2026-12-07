@@ -99,6 +99,67 @@ test('exclusions and suitability survive Main and preparation swaps and reject a
   for(const edit of edits){const candidate=copy(initial);edit(candidate); assert.equal(G.validateFamilyWorkout(candidate).valid,false);}
 });
 
+test('swing preparation rejects a one-second deadlift even when every estimate agrees', () => {
+  const w=generate({equipment:kit,technicalPowerConfirmed:true});
+  const deadlift=w.rampup.exercises.find(ex=>ex.id==='kettlebell-deadlift');
+  assert.ok(G.validateFamilyWorkout(w).valid);
+  const difference=deadlift.estimatedSeconds-1;
+  deadlift.prescription.value=deadlift.estimatedSeconds=1;
+  w.rampup.estimatedSeconds-=difference;
+  w.estimatedSeconds-=difference;
+  const invalid=G.validateFamilyWorkout(w);
+  assert.ok(invalid.qualityIssues.includes('quality:phase-dose:rampup:kettlebell-deadlift'),JSON.stringify(invalid));
+});
+
+test('a dumbbell-only wood chop needs bounded unloaded rotational rehearsal', () => {
+  const equipment=['dumbbells'], w=generate({equipment});
+  const rotational=['standing-cross-body-reaches','standing-thoracic-rotation-with-reach'];
+  assert.ok(w.main.blocks.some(block=>block.exercises.some(ex=>ex.id==='dumbbell-wood-chop')));
+  const index=w.warmup.exercises.findIndex(ex=>rotational.includes(ex.id));
+  assert.notEqual(index,-1,'the planned wood chop needs specific rotational preparation');
+  const rehearsal=w.warmup.exercises[index], bounds=catalogue[rehearsal.id].warmupPrescription;
+  assert.ok(rehearsal.prescription.value>=bounds.minValue&&rehearsal.prescription.value<=bounds.maxValue);
+  const edited=copy(w), without=edited.warmup.exercises.splice(index,1)[0];
+  edited.warmup.estimatedSeconds-=without.estimatedSeconds+edited.warmup.restSeconds;
+  edited.estimatedSeconds-=without.estimatedSeconds+edited.warmup.restSeconds;
+  assert.equal(G.validateFamilyWorkout(edited).valid,false);
+  G.swapPreparation(w,'warmup',index,{catalogue,equipment,random:random(1)});
+  assert.ok(rotational.includes(w.warmup.exercises[index].id),'swap keeps the required rehearsal');
+  const restricted=generate({equipment,excludedExerciseIds:rotational});
+  assert.ok(!restricted.main.blocks.some(block=>block.exercises.some(ex=>ex.id==='dumbbell-wood-chop')));
+  assert.ok(G.validateFamilyWorkout(restricted).valid);
+});
+
+test('Coach starts the actual authorised future-adapter fallback and rejects an altered delivery', async () => {
+  const p=pilot(new Map(),'general-fitness',3);
+  await p.start();
+  await p.run(`const futureEngine={...pilotEngine,planNextSession(...args){
+    const plan=pilotEngine.planNextSession(...args);
+    return {...plan,prescription:{...plan.prescription,workoutFamilyPlan:{bodyPositions:['floor'],technicalPowerConfirmed:true,candidates:[
+      {workoutFamilyId:'athletic-movement',workoutFamilyVersion:7,emphasis:'directional-power',rationale:'Directional purpose'},
+      {workoutFamilyId:'core-stability',workoutFamilyVersion:1,rationale:'Core work on the floor'}
+    ]}}};
+  }};
+  const future=GarageFitCoachUI.createController({store:pilotStore,engine:futureEngine,catalogue:CATALOGUE,buildTimeline:buildGeneratedTimeline,
+    clock:()=>pilotNow,id:prefix=>prefix+':future'+(++pilotId)});
+  future.load();`);
+  const preview=p.json('future.previewToday(pilotOptions)');
+  assert.equal(preview.workout.workoutFamilyId,'core-stability');
+  assert.equal(preview.workout.familyReplan.replanned,true);
+  assert.equal(preview.workout.emphasis,undefined);
+  p.run("future.snapshot().preview.workout.emphasis='directional-power'");
+  await assert.rejects(p.run('future.begin()'),/no longer fits/);
+  assert.equal(await p.run('pilotStore.loadSessionDraft()'),null);
+  p.run("future.previewToday(pilotOptions).workout.familyConstraints.bodyPositions=['standing']");
+  await assert.rejects(p.run('future.begin()'),/no longer fits/);
+  assert.equal(await p.run('pilotStore.loadSessionDraft()'),null);
+  p.run('future.previewToday(pilotOptions)');
+  await p.run('future.begin()');
+  const draft=await p.run('pilotStore.loadSessionDraft()');
+  assert.equal(draft.workoutFamilyId,'core-stability');
+  assert.equal(draft.workoutFamilyVersion,1);
+});
+
 function roleWorkout(version,role,context={},seed=7) {
   const p=pilot(new Map(),tennis,version);
   p.run(`const danContext=${JSON.stringify(context)}, danRole=${JSON.stringify(role)};
@@ -145,7 +206,7 @@ test('cross-source mixed-dose evidence uses actual occurrences, preserves Athlet
       if(mode==='skipped')return [];
       if(mode==='unknown')return [{occurrenceId:item.occurrenceId,exerciseId:item.exerciseId,status:'completed'}];
       const exerciseId=mode==='substitution'?'single-leg-balance-reach':item.exerciseId;
-      return [{occurrenceId:item.occurrenceId,exerciseId,status:mode==='partial'?'partial':'completed',
+      return [{occurrenceId:item.occurrenceId,exerciseId,status:['partial','partial-at-target'].includes(mode)?'partial':'completed',
         sets:[{reps:mode==='partial'?4:rx.reps}]}];
     });
     return p.json(`(()=>{const state=pilotEngine.startProgramme(pilotDef,{programmeInstanceId:'gf-adapt',equipment:[]},pilotNow).state;
@@ -158,12 +219,14 @@ test('cross-source mixed-dose evidence uses actual occurrences, preserves Athlet
   };
   assert.equal(assess('full').summary.weight,1);
   assert.equal(assess('full').summary.basis,'athletic-v7-performed-main');
-  for(const mode of ['skipped','unknown','partial','substitution','reps-only']){
+  for(const mode of ['skipped','unknown','partial','partial-at-target','substitution','reps-only']){
     const outcome=assess(mode);
     assert.ok(outcome.summary.weight<1,mode);
     assert.equal(outcome.recovery.preferLowerDemand,mode==='reps-only',mode);
     assert.equal(outcome.effects.find(effect=>effect.effect==='conditioning').performedSessions,0,mode);
   }
+  assert.ok(assess('partial').summary.weight>assess('skipped').summary.weight);
+  assert.equal(assess('partial-at-target').summary.weight,assess('skipped').summary.weight);
   assert.ok(assess('reps-only').summary.weight>0);
 });
 

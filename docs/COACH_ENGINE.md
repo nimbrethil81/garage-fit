@@ -1102,7 +1102,9 @@ instance with new anchor targets. Previous results stay with their original inst
 
 Coach asks about swing suitability for the current workout when the equipment and
 constraints permit it. The prepared workout carries the confirmed options through
-preview and edits. Results and interrupted drafts retain the existing family
+preview and edits. At Start, a plan carrying an emphasis is checked against the
+authorised candidate actually delivered, including its emphasis and constraints.
+Results and interrupted drafts retain the existing family
 identity and occurrence evidence. Reload recovers saved outcomes against the
 original planned occurrences; it does not rebuild or restart the interrupted workout.
 
@@ -1110,6 +1112,9 @@ General Fitness still composes Athletic v6 by default. Cross-source timed-only
 v7 Main uses v7 conditioning membership and the existing measured-time calibration.
 Mixed v7 Main contributes Athletic work in proportion to confirmed planned
 occurrences, using recorded seconds for timed work and recorded reps for rep sets.
+A partial occurrence below its target contributes its measured fraction. When a
+partial occurrence records a quantity at or above its target, its measurement
+stays in history and the conflicting occurrence contributes no completion fraction.
 A measured and completed ballistic Main set at its prescribed target contributes
 a categorical recovery signal. Rep estimates never enter performed seconds or
 conditioning shares.

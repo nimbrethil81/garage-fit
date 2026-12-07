@@ -546,6 +546,7 @@
   // #445: directional practice, power or its foundations, then conditioning. This
   // version uses the shared rounds resolver, phase selectors and setup accounting.
   const SWING='kettlebell-swing', WOOD_CHOP='dumbbell-wood-chop';
+  const WOOD_CHOP_PREPARATION=['standing-cross-body-reaches','standing-thoracic-rotation-with-reach'];
   const POWER_REST=75;
   const DIRECTIONAL_TRAVEL=['lateral-shuffle-and-stop','forward-back-acceleration-and-stop','step-out-and-brake',
     'crossover-step-and-recover','drop-step-and-recover','grapevine-cross-steps','lateral-shuffle'];
@@ -581,11 +582,19 @@
       occurrenceRecoverySeconds:sequence.slice(1).map((ex,i)=>directionalRest(sequence[i],ex,role))};
   }
 
-  function directionalPhases({catalogue, equipment:owned=[], random, duration, difficulty}, main, loaded) {
+  function directionalPhases({catalogue, equipment:owned=[], random, duration, difficulty}, main, loaded, rotation) {
     const eligible=Object.fromEntries(Object.entries(catalogue).filter(([,ex])=>ex.bodyPosition==='standing'
       && !ex.equipment.length && !ex.setupProfile && ex.impact==='low'));
-    const warmup=G.selectWarmup(eligible,duration<=10?65:duration<=20?100:duration===30?145:170,owned,main,random,
+    const warmupTarget=duration<=10?65:duration<=20?100:duration===30?145:170;
+    const warmupPool=rotation?Object.fromEntries(Object.entries(eligible).filter(([id])=>!WOOD_CHOP_PREPARATION.includes(id))):eligible;
+    const warmup=G.selectWarmup(warmupPool,warmupTarget-(rotation?.warmupEstimatedSeconds||0),owned,main,random,
       {focus:'balanced',mainDemandExercises:main});
+    if(rotation) {
+      // Reserve an unloaded rehearsal in the warm-up, then fit all its work
+      // together so both the rehearsal and the dynamic preparation keep their bounds.
+      const movements=warmup.exercises.map(ex=>eligible[ex.id]).concat(rotation).sort((a,b)=>a.prepIntensity-b.prepIntensity);
+      Object.assign(warmup,G.fitTimedDurations(movements,warmupTarget,warmup.restSeconds,'warmup'));
+    }
     const rampup=G.selectRampup(Object.fromEntries(RAMP.slice(0,2).filter(id=>eligible[id]).map(id=>[id,eligible[id]])),
       duration<=15?30:50,owned,main,warmup.exercises,'balanced',random,difficulty);
     const deadlift=catalogue['kettlebell-deadlift'];
@@ -640,7 +649,9 @@
     const rotation=fresh(picks('control',ROTATION)), balance=fresh(picks('control',SINGLE_LEG));
     if(!integrated.length||!balance.length)fail('These settings leave insufficient integrated movement and single-leg control.','missing-integrated-practice');
     const foundational=[];
-    if(eligible('integrated',wood))foundational.push(wood);
+    const woodRehearsal=eligible('integrated',wood) ? WOOD_CHOP_PREPARATION.map(id=>catalogue[id])
+      .find(ex=>G.generatedPhaseEligible(ex,'warmup',owned,difficulty)) : null;
+    if(woodRehearsal)foundational.push(wood);
     grab(integrated,foundational,duration<=15?2:3);
     add('integrated','integrated',foundational,duration>=20?2:1);
     const control=[];
@@ -664,7 +675,7 @@
       add('repeated-effort','conditioning',repeated,1,4);
     }
 
-    const sections=directionalPhases({...options,equipment:owned,random},plans.flatMap(plan=>plan.exercises),loaded);
+    const sections=directionalPhases({...options,equipment:owned,random},plans.flatMap(plan=>plan.exercises),loaded,woodRehearsal);
     if(Object.values(sections).some(part=>!part.exercises.length))fail('Directional power needs enough eligible movements for preparation and a gentle finish.','preparation-not-feasible',style);
     if(sections.warmup.diagnostics?.includes('warmup:knee-mobility-unavailable'))
       fail('Today’s exclusions leave no eligible knee-mobility exercise for the warm-up.','preparation-not-feasible');
@@ -733,6 +744,8 @@
       const ready=practice.length===1&&practice[0].exercise.id===SWING&&!practice[0].timed&&practice[0].plannedPrescription?.value===4;
       if(!ready||workout.rampup.exercises.at(-1)?.id!=='kettlebell-deadlift')issues.push('swing-preparation');
     } else if(power.length||rehearsal.length)issues.push('foundations-has-ballistic-work');
+    if(integrated.some(item=>item.exercise.id===WOOD_CHOP)
+      &&!workout.warmup.exercises.some(ex=>WOOD_CHOP_PREPARATION.includes(ex.id)))issues.push('wood-chop-preparation');
     const used=new Set();
     for(const block of blocks) {
       const role=block.familyContext?.role,expected=directionalContext(constraints,workout.difficulty,role);
@@ -755,6 +768,9 @@
       if(!exercises.length||exercises.some(ex=>catalogue[ex.id]?.impact!=='low'||ex.bodyPosition!=='standing'
         ||ex.setupProfile||key==='rampup'&&!RAMP.includes(ex.id)||key==='cooldown'&&!catalogue[ex.id]?.stretchTargets?.length))
         issues.push('phase:'+key);
+      if(key!=='cooldown')for(const exercise of exercises) {
+        if(!G.validTimedPreparationDose(exercise,catalogue[exercise.id],key))issues.push('phase-dose:'+key+':'+exercise.id);
+      }
       const seconds=exercises.reduce((sum,ex)=>sum+(ex.prescription.type.includes('timed')
         ?ex.prescription.value*G.sideCount(ex):G.phaseExercise(catalogue[ex.id],key).estimatedSeconds),0);
       if(part.estimatedSeconds!==seconds+part.restSeconds*Math.max(0,exercises.length-1)+G.BLOCK_TRANSITION_SECONDS)
