@@ -194,8 +194,8 @@ test('constraints fail honestly when approved integrated movement cannot be comp
 });
 
 test('production and test harness register the same version-pinned composers; new workouts use v6',()=>{
-  for(const version of [1,2,3,4,5,6])assert.throws(()=>G.registerFamilyComposer(FAMILY,version,()=>{},()=>[]),/registered once/);
-  assert.throws(()=>G.registerFamilyComposer(FAMILY,7,()=>{}),e=>e.code==='unsupported-workout-family-version');
+  for(const version of [1,2,3,4,5,6,7])assert.throws(()=>G.registerFamilyComposer(FAMILY,version,()=>{},()=>[]),/registered once/);
+  assert.throws(()=>G.registerFamilyComposer(FAMILY,8,()=>{}),e=>e.code==='unsupported-workout-family-version');
   // Every later version is the same family (identity, styles, membership) with a new composition policy; the default lookup stays v1.
   const [one,two,three,four,five]=[1,2,3,4,5].map(version=>F.getDefinition(FAMILY,version));
   assert.equal(F.getDefinition(FAMILY),one);assert.equal(VERSION,5);

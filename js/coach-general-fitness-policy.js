@@ -143,9 +143,10 @@
   // timed Main work only; the same calculation serves the transient generated preview
   // and saved performed evidence. See docs/COACH_ENGINE.md#athletic-v6-workload-and-training-effects.
   const athleticV6 = item => item.workoutFamilyId === 'athletic-movement' && item.workoutFamilyVersion === 6;
-  function athleticConditioning(exerciseId, catalogue) {
+  const athleticV7 = item => item.workoutFamilyId === 'athletic-movement' && item.workoutFamilyVersion === 7;
+  function athleticConditioning(exerciseId, catalogue, version=6) {
     return (catalogue[exerciseId] && catalogue[exerciseId].cardio >= 3)
-      && !!root.GarageFitWorkoutFamilies.getMembership({workoutFamilyId: 'athletic-movement', workoutFamilyVersion: 6, role: 'conditioning'}, exerciseId);
+      && !!root.GarageFitWorkoutFamilies.getMembership({workoutFamilyId: 'athletic-movement', workoutFamilyVersion: version, role: 'conditioning'}, exerciseId);
   }
   function timedSeconds(prescription) {
     return prescription && (prescription.timed === true || ['timed','unilateral-timed'].includes(prescription.type))
@@ -198,6 +199,53 @@
       if (athleticConditioning(item.exerciseId, catalogue)) conditioning += seconds;
     }
     return athleticWorkload(plannedSeconds, performed, conditioning);
+  }
+
+  function performedAthleticV7(result, performances, catalogue) {
+    const plan = (result.plannedWork || []).filter(item=>item.section==='main');
+    const byId = new Map(performances.map(item=>[item.occurrenceId,item]));
+    const mixed = plan.some(item=>!timedSeconds(item.prescription));
+    const member = (exerciseId, role) => !!root.GarageFitWorkoutFamilies.getMembership({
+      workoutFamilyId:'athletic-movement',workoutFamilyVersion:7,role},exerciseId);
+    let observed=0, plannedSeconds=0, performedSeconds=0, conditioning=0, demanding=false, incompleteEffects=false;
+    for (const planned of plan) {
+      const item=byId.get(planned.occurrenceId), seconds=timedSeconds(planned.prescription);
+      plannedSeconds+=seconds;
+      if (!item || !['completed','partial'].includes(item.status)) continue;
+      const eligible=catalogue[item.exerciseId]&&['footwork','control','integrated','conditioning','power']
+        .some(role=>member(item.exerciseId,role));
+      const repTarget=planned.prescription?.reps;
+      const field=seconds?'seconds':'reps';
+      const measured=item.sets.map(set=>set[field].value).filter(Number.isFinite);
+      if(!eligible||!measured.length||(!seconds&&!positive(repTarget))) {
+        incompleteEffects=true;
+        continue;
+      }
+      const actual=measured.reduce((sum,value)=>sum+value,0);
+      // An imported mixed-dose occurrence can explicitly be partial even when
+      // its recorded quantity reaches the target. Keep the factual measurement,
+      // but count no completion fraction when it contradicts the recorded status.
+      if(mixed&&item.status==='partial'&&actual>=(seconds||repTarget)) {
+        incompleteEffects=true;
+        continue;
+      }
+      if (seconds) {
+        const time=Math.min(seconds,actual);
+        performedSeconds+=time;
+        observed+=time/seconds;
+        if(athleticConditioning(item.exerciseId,catalogue,7))conditioning+=time;
+      } else {
+        // Only a measured, completed work set at its prescribed target establishes
+        // ballistic exposure. The rep counts never contribute seconds or timed shares.
+        const plannedPower=member(planned.exerciseId,'power');
+        const actualPower=member(item.exerciseId,'power');
+        if(plannedPower!==actualPower){incompleteEffects=true;continue;}
+        observed+=Math.min(1,actual/repTarget);
+        demanding ||= actualPower&&item.status==='completed'&&actual>=repTarget;
+      }
+    }
+    if(!mixed) return {...athleticWorkload(plannedSeconds,performedSeconds,conditioning),incompleteEffects};
+    return {weight:plan.length?Math.min(1,observed/plan.length):0,effects:observed?{athletic:1}:{},demanding,incompleteEffects};
   }
 
   // GF400-CAL1. These roles interpret saved work for scheduling only. Family
@@ -358,6 +406,12 @@
       weight = athletic.weight; effects = athletic.effects; demanding = athletic.demanding;
       basis = 'athletic-v6-performed-main';
     }
+    if (athleticV7(result)) {
+      const athletic=performedAthleticV7(result,performances,catalogue);
+      weight=athletic.weight; effects=athletic.effects; demanding=athletic.demanding;
+      work.incompleteEffects ||= athletic.incompleteEffects;
+      basis='athletic-v7-performed-main';
+    }
     return {dose, weight, effects, basis, incompleteEffects: work.incompleteEffects,
       demanding: demanding || result.feedback?.effort === 'hard' || ['hard','too-hard'].includes(result.feedback?.difficulty)};
   }
@@ -436,6 +490,11 @@
         const workload = performedAthleticV6(result, main, catalogue);
         effects = workload.effects; weight = workload.weight; demanding = workload.demanding;
         basis = 'athletic-v6-performed-main';
+      }
+      if (athleticV7(session)) {
+        const workload=performedAthleticV7(result,main,catalogue);
+        effects=workload.effects; weight=workload.weight; demanding=workload.demanding;
+        basis='athletic-v7-performed-main';
       }
       return {sessionResultId: session.sessionResultId, source: session.source, programmeInstanceId: session.programmeInstanceId,
         occurredAt: session.occurredAt, workoutFamilyId: session.workoutFamilyId, workoutFamilyVersion: session.workoutFamilyVersion,

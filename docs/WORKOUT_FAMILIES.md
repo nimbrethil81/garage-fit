@@ -45,6 +45,24 @@ and an empty feasible-style list. An empty list means the composer supplied no
 viable style; actionable feasibility reasons and bounded fallback belong to the
 shared validation gate below.
 
+Athletic Movement v6 remains the current unadapted version. Version 7 is available
+through an explicit candidate-level `directional-power` emphasis. The registry
+rejects a missing emphasis for v7 and rejects that emphasis for other versions.
+Each candidate carries its own emphasis through generation and replanning.
+Family requests can carry up to 32 distinct canonical exercise IDs as binding
+exclusions. Generation and edit validation apply them to the entire workout.
+
+Athletic v7 uses a playable ramp-up and a gentle cool-down. Loaded Power requires
+explicit per-session swing confirmation, a suitable kettlebell and a resolved
+progressive rehearsal with a kettlebell deadlift followed by swing technique.
+Directional Foundations uses footwork, rotation, unilateral control and integrated
+practice. When a dumbbell wood chop is selected, the warm-up rehearses unloaded
+rotation through cross-body reaches or thoracic rotation with reach. Warm-up and
+ramp-up doses follow the canonical phase bounds through preview edits.
+The v7 gate checks the resolved targets and recovery, the workout and block
+constraints, the preparation and the whole-session limit. Rep pacing estimates
+budget time only. The existing Ready countdown is outside the workout estimate.
+
 ## Boundaries
 
 - `workoutFamilyId` describes the workout's purpose; `familyStyleId` describes its

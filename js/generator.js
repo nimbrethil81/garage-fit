@@ -1878,6 +1878,9 @@
   function familyExerciseEligible(exercise, owned, difficulty, context) {
     const membership=familyMembership(exercise,context);
     return !!membership && (owned===undefined||requirementsMet(exercise,owned))
+      && !(context.excludedExerciseIds||[]).includes(exercise.id)
+      && (root.GarageFitWorkoutFamilies.getDefinition(context.workoutFamilyId, context.workoutFamilyVersion).technicalPowerExerciseId!==exercise.id
+        || context.technicalPowerConfirmed===true)
       && !difficultyExcluded(exercise,workoutDifficulty(difficulty))
       && !difficultyExcluded(exercise,workoutDifficulty(context.difficulty))
       && !(context.excludedImpact||['high']).includes(exercise.impact)
@@ -2568,6 +2571,19 @@
     return Number.isFinite(p.minValue)?p.minValue:Math.min(p.value,roundToFive((kind==='rampup'?20:15)/sideCount(exercise)));
   }
 
+  function maximumTimedValue(prescription, sides, kind) {
+    return Number.isFinite(prescription.maxValue)?prescription.maxValue:Math.max(prescription.value,roundToFive((kind==='rampup'?45:30)/sides));
+  }
+
+  function validTimedPreparationDose(exercise, source, kind) {
+    const authored=kind==='rampup'?source?.rampupPrescription:source?.warmupPrescription;
+    if(!authored||prescriptionMode(authored.type)!=='time'||exercise.prescription?.type!==authored.type
+      ||exercise.sidedness!==source.sidedness)return false;
+    const value=exercise.prescription.value,sides=sideCount(source);
+    return Number.isFinite(value)&&value>=minimumTimedValue(source,kind)&&value<=maximumTimedValue(authored,sides,kind)
+      &&exercise.estimatedSeconds===value*sides;
+  }
+
   function fitTimedDurations(exercises, targetSeconds, restSeconds, kind) {
     if (!exercises.length) return {exercises:[],estimatedSeconds:0};
     const available = Math.max(0,targetSeconds - restSeconds*Math.max(0,exercises.length-1));
@@ -2577,7 +2593,7 @@
     // whole exercise and are shared between the sides of per-side work.
     const sides = exercises.map(sideCount);
     const mins = exercises.map(exercise=>minimumTimedValue(exercise,kind));
-    const maxs = defaults.map((p,i)=>Number.isFinite(p.maxValue)?p.maxValue:Math.max(p.value,roundToFive((kind==='rampup'?45:30)/sides[i])));
+    const maxs = defaults.map((p,i)=>maximumTimedValue(p,sides[i],kind));
     const desired = defaults.map(p=>p.value);
     const cost = list => list.reduce((sum,value,i)=>sum+value*sides[i],0);
     let values = desired.slice();
@@ -3422,6 +3438,8 @@
 
   function generateWorkout(options) {
     if(options.workoutFamilyId!=null)return generateFamilyWorkout(options);
+    if(options.emphasis!=null||options.excludedExerciseIds!==undefined||options.technicalPowerConfirmed!==undefined)
+      throw new root.GarageFitWorkoutFamilies.FamilyContractError('invalid-family-request','These constraints require an explicit workout family.');
     if(options.sessionPrescription!=null)return generatePrescribedWorkout(options);
     try{return generateOrdinaryWorkout(options);}
     catch(error){
@@ -3537,7 +3555,7 @@
     let entry;
     try{entry=familyEntry(families.getDefinition(context.workoutFamilyId,context.workoutFamilyVersion));}catch(error){return 'main';}
     const section=entry&&entry.stageSection?entry.stageSection(block):'main';
-    return section==='warmup'||section==='cooldown'?section:'main';
+    return ['warmup','rampup','cooldown'].includes(section)?section:'main';
   }
   // Per-block section, its position among that section's blocks, and whole-session section seconds.
   // Every second of `estimatedSeconds` is counted once: a block-to-block transition belongs to the
@@ -3561,7 +3579,8 @@
     seconds.main=mainSeconds-classified;
     return {blocks:blocks.map((block,index)=>({blockIndex:index,section:sections[index],position:positions[index],count:counts[sections[index]]})),seconds};
   }
-  const FAMILY_CONSTRAINT_FIELDS=['excludedImpact','bodyPositions','movementRoom'];
+  const FAMILY_CONSTRAINT_FIELDS=['excludedImpact','bodyPositions','movementRoom','excludedExerciseIds'];
+  const excludedExercise=(constraints,id)=>constraints.excludedExerciseIds?.includes(id);
 
   // Resolved Main timeline for family quality rules: each exercise occurrence in played order,
   // its resolved per-side seconds (timed work) and the recovery that follows it.
@@ -3587,6 +3606,7 @@
     try{
       definition=families.getDefinition(workout.workoutFamilyId,workout.workoutFamilyVersion);
       families.getStyle(definition.id,workout.familyStyleId,definition.version);
+      families.validateEmphasis(definition,workout.emphasis);
       entry=familyEntry(definition);
     }catch(error){technicalIssues.push('identity:'+(error.code||'invalid'));return result();}
     if(!entry){technicalIssues.push('identity:family-composer-unavailable');return result();}
@@ -3608,19 +3628,27 @@
     })}));
     workout={...workout,main:{...workout.main,blocks:currentBlocks},blocks:currentBlocks};
     const allBlocks=mainBlocks(workout),constraints=workout.familyConstraints||{};
+    try {
+      families.validateExerciseExclusions(constraints.excludedExerciseIds,catalogue);
+      if(definition.requiredEmphasis)families.getMembership({workoutFamilyId:definition.id,workoutFamilyVersion:definition.version,
+        role:'integrated',...constraints},'');
+    }
+    catch (error) { technicalIssues.push('constraints:'+error.code); return result(); }
     // An embedded benchmark is checked on its own; it never counts towards the family's identity.
     const blocks=allBlocks.filter(block=>block.benchmark==null);
     if(!blocks.length){technicalIssues.push('main:no-blocks');return result();}
     technicalIssues.push(...benchmarkBlockIssues(allBlocks,catalogue,owned,difficulty,constraints,workout));
     // Composers that opt into generic preparation fill the traditional Main budget; others own the whole session.
     const generic=['warmup','rampup','cooldown'].some(section=>workout[section]&&(workout[section].exercises||[]).length);
-    try{technicalIssues.push(...validateMain(workout.main,catalogue,owned,generic?(BUDGETS[duration]||BUDGETS[20]).main:duration*60));}
+    try{technicalIssues.push(...validateMain(workout.main,catalogue,owned,
+      generic&&!definition.requiredEmphasis?(BUDGETS[duration]||BUDGETS[20]).main:duration*60));}
     catch(error){technicalIssues.push('main:unresolvable');}
     for(const block of blocks)for(const exercise of block.exercises||[]){
       const source=catalogue[exercise&&exercise.id];
       if(!source)continue; // validateMain reports unknown exercises.
       if(exercise.coachAnchor||familyMetadataDiffers(source,exercise))technicalIssues.push(block.id+':modified-exercise:'+source.id);
       if(!generatedPhaseEligible(source,'main',owned,difficulty,block.familyContext))technicalIssues.push(block.id+':ineligible:'+source.id);
+      if(excludedExercise(constraints,source.id))technicalIssues.push(block.id+':excluded-exercise:'+source.id);
       if(Array.isArray(constraints.excludedImpact)&&constraints.excludedImpact.includes(source.impact))technicalIssues.push(block.id+':excluded-impact:'+source.id);
       if(Array.isArray(constraints.bodyPositions)&&!constraints.bodyPositions.includes(source.bodyPosition))technicalIssues.push(block.id+':excluded-position:'+source.id);
     }
@@ -3631,6 +3659,7 @@
       for(const exercise of part.exercises){
         const source=catalogue[exercise&&exercise.id];
         if(!generatedPhaseEligible(source,section,owned,difficulty))technicalIssues.push(section+':ineligible:'+(exercise&&exercise.id));
+        if(source&&excludedExercise(constraints,source.id))technicalIssues.push(section+':excluded-exercise:'+source.id);
         if(source&&Array.isArray(constraints.excludedImpact)&&constraints.excludedImpact.includes(source.impact))technicalIssues.push(section+':excluded-impact:'+source.id);
         if(source&&Array.isArray(constraints.bodyPositions)&&!constraints.bodyPositions.includes(source.bodyPosition))technicalIssues.push(section+':excluded-position:'+source.id);
       }
@@ -3659,6 +3688,7 @@
   const benchmarkExerciseIssue=(source,exercise,owned,difficulty,constraints)=>{
     if(!source)return 'unknown';
     if(!generatedPhaseEligible(source,'main',owned,difficulty))return 'ineligible';
+    if(excludedExercise(constraints,source.id))return 'excluded-exercise';
     if(source.prescription.type!=='reps'||sideCount(source)!==1||source.setupProfile||(source.equipment||[]).length)return 'unsuitable';
     if(!protocolCompatible(source,'rounds'))return 'protocol';
     if(Array.isArray(constraints.excludedImpact)&&constraints.excludedImpact.includes(source.impact))return 'excluded-impact';
@@ -3710,6 +3740,15 @@
     if(!definition.feasibilityRequirements.supportedDurations.includes(duration)||!definition.feasibilityRequirements.supportedDifficulties.includes(difficulty))
       fail('family-configuration-unsupported','Unsupported family duration or difficulty.');
     assertValidCatalogue(options.catalogue);
+    families.validateExerciseExclusions(options.excludedExerciseIds,options.catalogue);
+    if(definition.requiredEmphasis) {
+      const context={workoutFamilyId:definition.id,workoutFamilyVersion:definition.version,role:'integrated'};
+      for(const key of FAMILY_CONSTRAINT_FIELDS)if(options[key]!==undefined)context[key]=options[key];
+      families.getMembership(context,'');
+    }
+    if(options.technicalPowerConfirmed!==undefined
+      && (!definition.technicalPowerExerciseId||typeof options.technicalPowerConfirmed!=='boolean'))
+      fail('invalid-family-context','Technical power confirmation is unsupported or invalid for this family version.');
     const outcome=composeFamilyWithFallback(options,request,definition,entry,duration,difficulty);
     if(outcome.workout)return outcome.workout;
     // Never a fabricated workout, another family or silently relaxed safety: verified reasons and adjustments only.
@@ -3729,13 +3768,16 @@
     const owned=options.equipment||[],random=options.random||Math.random,budget=BUDGETS[duration];
     const constraints={};
     for(const field of FAMILY_CONSTRAINT_FIELDS)if(options[field]!==undefined)constraints[field]=JSON.parse(JSON.stringify(options[field]));
+    if(definition.technicalPowerExerciseId) constraints.technicalPowerConfirmed=options.technicalPowerConfirmed===true;
+    const compositionCatalogue=constraints.excludedExerciseIds?.length
+      ? Object.fromEntries(Object.entries(options.catalogue).filter(([id])=>!excludedExercise(constraints,id))) : options.catalogue;
     // An optional benchmark is placed only for the intended family; its time is reserved from the composer's Main.
     const bench=options.benchmark&&options.benchmark.workoutFamilyId===request.workoutFamilyId&&options.benchmark.workoutFamilyVersion===request.workoutFamilyVersion
       ?benchmarkBlock(options.benchmark,options.catalogue,owned,difficulty,constraints):null;
     const reserved=bench?bench.estimatedDurationSeconds+BLOCK_TRANSITION_SECONDS+BENCHMARK_MARGIN_SECONDS:0;
     for(let attempt=0;attempt<definition.styles.length;attempt++){
       let result;
-      try{result=entry.compose({...options,duration,difficulty,...(reserved?{reservedMainSeconds:reserved}:{})},request,Object.freeze({excludedStyleIds:Object.freeze(excluded.slice())}));}
+      try{result=entry.compose({...options,catalogue:compositionCatalogue,duration,difficulty,...(reserved?{reservedMainSeconds:reserved}:{})},request,Object.freeze({excludedStyleIds:Object.freeze(excluded.slice())}));}
       catch(error){
         if(!(error instanceof families.FamilyContractError)||error.code!=='family-not-feasible')throw error;
         const styleId=error.familyStyleId;
@@ -3756,7 +3798,7 @@
         duration,difficulty,focus:'balanced',setupEquipment:owned.slice(),...sections,main:{blocks:(result.generalPreparation==null?result.blocks:JSON.parse(JSON.stringify(placed))).map(block=>({...block,exerciseCatalogueVersion:2}))}});
       let workout;
       if(result.generalPreparation==null){
-        workout=assemble({warmup:empty(),rampup:empty(),cooldown:empty()});
+        workout=assemble(result.sections||{warmup:empty(),rampup:empty(),cooldown:empty()});
         // Plain blocks carry no whole-session estimate from normalisation; account for it explicitly.
         if(!Number.isFinite(workout.estimatedSeconds))applySetupPlan(workout);
       }
@@ -3764,7 +3806,7 @@
         // Opt-in composers keep the established generic preparation and cool-down around their Main.
         // Explicit family safety constraints apply to the entire session, not just Main.
         // Filter only this family route's preparation pool; legacy no-family selection is unchanged.
-        const preparationCatalogue=Object.fromEntries(Object.entries(options.catalogue).filter(([,exercise])=>
+        const preparationCatalogue=Object.fromEntries(Object.entries(compositionCatalogue).filter(([,exercise])=>
           (!Array.isArray(constraints.excludedImpact)||!constraints.excludedImpact.includes(exercise.impact))
           &&(!Array.isArray(constraints.bodyPositions)||constraints.bodyPositions.includes(exercise.bodyPosition))));
         // Their durations may run a few seconds over budget, so try bounded alternatives.
@@ -3836,10 +3878,14 @@
     const families=root.GarageFitWorkoutFamilies;
     if(!Array.isArray(candidates)||!candidates.length||candidates.some(item=>!item||item.workoutFamilyId==null||typeof item.rationale!=='string'||!item.rationale.trim()))
       throw new families.FamilyContractError('invalid-family-replan','Family replanning needs ordered family candidates, each with an explicit rationale.');
+    for(const candidate of candidates)families.resolveRequest(candidate);
+    const {emphasis,technicalPowerConfirmed,...shared}=options;
     const attempts=[];
     for(const [index,candidate] of candidates.entries()){
       try{
-        const workout=generate({...options,workoutFamilyId:candidate.workoutFamilyId,workoutFamilyVersion:candidate.workoutFamilyVersion});
+        const definition=families.getDefinition(candidate.workoutFamilyId,candidate.workoutFamilyVersion);
+        const workout=generate({...shared,workoutFamilyId:candidate.workoutFamilyId,workoutFamilyVersion:candidate.workoutFamilyVersion,
+          emphasis:candidate.emphasis,...(definition.technicalPowerExerciseId&&technicalPowerConfirmed!==undefined?{technicalPowerConfirmed}:{})});
         workout.familyReplan={requestedWorkoutFamilyId:candidates[0].workoutFamilyId,workoutFamilyId:workout.workoutFamilyId,
           workoutFamilyVersion:workout.workoutFamilyVersion,familyStyleId:workout.familyStyleId,replanned:index>0,rationale:candidate.rationale,attempts};
         return workout;
@@ -3882,9 +3928,10 @@
       && usable.some(candidate=>candidate.workoutFamilyId==='athletic-movement'&&candidate.workoutFamilyVersion===6))
       options.athleticProgrammeContext='tennis';
     for(const field of FAMILY_CONSTRAINT_FIELDS)if(plan[field]!=null)options[field]=jsonCopy(plan[field]);
+    if(plan.technicalPowerConfirmed!=null)options.technicalPowerConfirmed=plan.technicalPowerConfirmed;
     const skipped=unavailable.map(item=>({workoutFamilyId:item.workoutFamilyId,code:item.reason,reasons:[]}));
     let workout=null;
-    const candidates=usable.map(item=>({workoutFamilyId:item.workoutFamilyId,workoutFamilyVersion:item.workoutFamilyVersion,rationale:item.rationale}));
+    const candidates=usable;
     const FamilyError=root.GarageFitWorkoutFamilies.FamilyContractError;
     if(plan.benchmark!=null){
       // The benchmark is an optional addition to the intended family. If that family cannot carry it,
@@ -3980,7 +4027,7 @@
       target.exercises[exerciseIndex]=copyExercise(exercise);
       if(target.protocol==='complex')target.prescription.targets[exerciseIndex]=complexDefaultTarget(exercise);
       if(target.protocol==='amrap')target.prescription.targets[exerciseIndex]=amrapDefaultTarget(exercise);
-      if(hasConfiguredEquipment(candidate))candidate.setupEquipment=owned.slice();else delete candidate.setupEquipment;
+      if(candidate.emphasis||hasConfiguredEquipment(candidate))candidate.setupEquipment=owned.slice();else delete candidate.setupEquipment;
       try{recalcWorkoutEstimate(candidate);return validateFamilyWorkout(candidate,{catalogue,equipment:owned}).valid;}catch(error){return false;}
     });
     const fresh=eligible.filter(exercise=>!otherIds.has(exercise.id));if(fresh.length)eligible=fresh;
@@ -4003,7 +4050,7 @@
     });
     const replacement=controlledPick(scored,random,SHORTLIST_MARGIN);if(!replacement)return workout;
     block.exercises[exerciseIndex]=copyExercise(replacement);
-    if(hasConfiguredEquipment(workout))workout.setupEquipment=owned.slice();
+    if(workout.emphasis||hasConfiguredEquipment(workout))workout.setupEquipment=owned.slice();
     else delete workout.setupEquipment;
     if(block.protocol==='complex')block.prescription.targets[exerciseIndex]=complexDefaultTarget(replacement);
     if(block.protocol==='amrap')block.prescription.targets[exerciseIndex]=amrapDefaultTarget(replacement);
@@ -4033,7 +4080,7 @@
     if(workout.workoutFamilyId!=null)eligible=eligible.filter(ex=>{
       const candidate=JSON.parse(JSON.stringify(workout));
       candidate[section].exercises[exerciseIndex]=phaseExercise(ex,section,roundToFive(current.estimatedSeconds/sideCount(ex)));
-      if(hasConfiguredEquipment(candidate))candidate.setupEquipment=owned.slice();else delete candidate.setupEquipment;
+      if(candidate.emphasis||hasConfiguredEquipment(candidate))candidate.setupEquipment=owned.slice();else delete candidate.setupEquipment;
       try{recalcWorkoutEstimate(candidate);return validateFamilyWorkout(candidate,{catalogue,equipment:owned}).valid;}catch(error){return false;}
     });
     if(section==='warmup') {
@@ -4075,7 +4122,7 @@
     // Keep the slot's total time: a per-side replacement shares it between its sides.
     const seconds=roundToFive(current.estimatedSeconds/sideCount(replacement));
     workout[section].exercises[exerciseIndex]=phaseExercise(replacement,section,seconds);
-    if(hasConfiguredEquipment(workout))workout.setupEquipment=owned.slice();
+    if(workout.emphasis||hasConfiguredEquipment(workout))workout.setupEquipment=owned.slice();
     else delete workout.setupEquipment;
     recalcWorkoutEstimate(workout); refreshPrescriptionOutcome(workout); return workout;
   }
@@ -4084,11 +4131,17 @@
     normaliseWorkout(workout);
     workout.warmup.estimatedSeconds=workout.warmup.exercises.reduce((s,e)=>s+e.estimatedSeconds,0)+workout.warmup.restSeconds*Math.max(0,workout.warmup.exercises.length-1);
     workout.rampup.estimatedSeconds=workout.rampup.exercises.reduce((s,e)=>s+e.estimatedSeconds,0)+workout.rampup.restSeconds*Math.max(0,workout.rampup.exercises.length-1);
+    if(workout.emphasis) {
+      workout.cooldown.estimatedSeconds=workout.cooldown.exercises.reduce((s,e)=>s+e.estimatedSeconds,0)
+        +workout.cooldown.restSeconds*Math.max(0,workout.cooldown.exercises.length-1);
+      for(const section of ['warmup','rampup','cooldown'])
+        if(workout[section].exercises.length)workout[section].estimatedSeconds+=BLOCK_TRANSITION_SECONDS;
+    }
     for(const block of workout.main.blocks){block.estimatedDurationSeconds=estimateBlockDuration(block,workout.setupEquipment);block.estimatedSeconds=block.estimatedDurationSeconds;}
     applySetupPlan(workout);
   }
 
-  root.GarageFitGenerator = { registerFamilyComposer, validateFamilyWorkout, blockTrainingSection, trainingSectionPlan, TRAINING_SECTION_LABELS, generateFamilyReplan, resolvedOccurrences, BUDGETS, RESTS, PROTOCOL_SHAPES, MAIN_PROTOCOLS, GENERATED_PROTOCOLS, MAIN_INTENTS, MAIN_ROLES, BLOCK_TRANSITION_SECONDS, EQUIPMENT_SETUP_SECONDS, EQUIPMENT_SETUP_NOTE, planSetupTransitions, mainSeconds, EMOM_POLICY, LADDER_POLICY, PYRAMID_POLICY, COMPLEX_POLICY, DENSITY_POLICY, AMRAP_POLICY, WARMUP_PHASE_ORDER, EQUIPMENT_DIVERSITY, EQUIPMENT_DOMINANCE_CAP, BLOCK_DOMINANCE_CAP, WORKOUT_DIFFICULTIES, EXERCISE_DIFFICULTIES, DIFFICULTY_POLICY, workoutDifficulty, difficultyExcluded, difficultyCredit, WORKOUT_BODY_FOCUSES, EXERCISE_BODY_FOCUSES, EXERCISE_DIRECT_ELBOW_ACTIONS, BODY_FOCUS_POLICY, workoutBodyFocus, bodyFocusCredit, SHORTLIST_SIZE, SHORTLIST_MARGIN, WINDOW_MAX_RANKS, SUPPORTING_ROUTE, drawSupportingRoute, candidateWindowRanks, controlledPick, selectionWindow, selectionRanks, generatedPhaseEligible, requirementsMet, sectionEquipmentSetup, sectionSetupKey, setupProfilesCompatible, blockSetupCompatible, groupSectionBySetup, sharedPatterns, selectionTags, sameFamily, sameRepetitionClass, sameExerciseOrFamily, mainFamilyCapReached, prescriptionMode, sideCount, phaseExercise, fitTimedDurations, recentUsePenalty, preparationMetadataValid, validateCatalogue, assertValidCatalogue, VALID_SETUP_PROFILES, VALID_PATTERNS, VALID_WARMUP_AREAS, VALID_STRETCH_TARGETS, validatePreparation, estimateMain, estimateBlockDuration, resolveBlockSteps, OCCURRENCE_TARGET_LIMITS, resolveOccurrenceTarget, validateOccurrenceTargets, validateOccurrenceRecovery, validateFamilyBlock, validateEmomBlock, validateLadderBlock, validatePyramidBlock, pyramidKind, validateComplexBlock, validateDensityBlock, validateAmrapBlock, complexSequenceIssues, buildEmomBlock, protocolCompatible, protocolWeights, recentProtocolsFromResults, preferredRepeatCount, repetitionPenalty, mainQualityPenalty, HARD_CARDIO_POLICY, NORMAL_CARDIO_PREFERENCE, GENTLE_CARDIO_MOVES, gentleCardioMove, blockFamilyVariant, blockFamilyVariantIssues, cardioDemandBound, cardioChallenge, validateMain, mainVarietyIssues, equipmentUsageSeconds, viableEquipmentTypes, primaryEquipment, blockRepeatCount, protocolConditions, selectBlockExercises, selectWarmup, kneeMobilityQualified, upperTrunkTarget, lowerBodyDemand, lowerPrepTarget, selectRampup, scoreRampupCandidate, mainBlocks, normaliseWorkout, SessionPrescriptionError, assessSessionPrescription, generate, swap, swapPreparation };
+  root.GarageFitGenerator = { buildCooldown, registerFamilyComposer, validateFamilyWorkout, blockTrainingSection, trainingSectionPlan, TRAINING_SECTION_LABELS, generateFamilyReplan, resolvedOccurrences, BUDGETS, RESTS, PROTOCOL_SHAPES, MAIN_PROTOCOLS, GENERATED_PROTOCOLS, MAIN_INTENTS, MAIN_ROLES, BLOCK_TRANSITION_SECONDS, EQUIPMENT_SETUP_SECONDS, EQUIPMENT_SETUP_NOTE, planSetupTransitions, mainSeconds, EMOM_POLICY, LADDER_POLICY, PYRAMID_POLICY, COMPLEX_POLICY, DENSITY_POLICY, AMRAP_POLICY, WARMUP_PHASE_ORDER, EQUIPMENT_DIVERSITY, EQUIPMENT_DOMINANCE_CAP, BLOCK_DOMINANCE_CAP, WORKOUT_DIFFICULTIES, EXERCISE_DIFFICULTIES, DIFFICULTY_POLICY, workoutDifficulty, difficultyExcluded, difficultyCredit, WORKOUT_BODY_FOCUSES, EXERCISE_BODY_FOCUSES, EXERCISE_DIRECT_ELBOW_ACTIONS, BODY_FOCUS_POLICY, workoutBodyFocus, bodyFocusCredit, SHORTLIST_SIZE, SHORTLIST_MARGIN, WINDOW_MAX_RANKS, SUPPORTING_ROUTE, drawSupportingRoute, candidateWindowRanks, controlledPick, selectionWindow, selectionRanks, generatedPhaseEligible, requirementsMet, sectionEquipmentSetup, sectionSetupKey, setupProfilesCompatible, blockSetupCompatible, groupSectionBySetup, sharedPatterns, selectionTags, sameFamily, sameRepetitionClass, sameExerciseOrFamily, mainFamilyCapReached, prescriptionMode, sideCount, phaseExercise, fitTimedDurations, validTimedPreparationDose, recentUsePenalty, preparationMetadataValid, validateCatalogue, assertValidCatalogue, VALID_SETUP_PROFILES, VALID_PATTERNS, VALID_WARMUP_AREAS, VALID_STRETCH_TARGETS, validatePreparation, estimateMain, estimateBlockDuration, resolveBlockSteps, OCCURRENCE_TARGET_LIMITS, resolveOccurrenceTarget, validateOccurrenceTargets, validateOccurrenceRecovery, validateFamilyBlock, validateEmomBlock, validateLadderBlock, validatePyramidBlock, pyramidKind, validateComplexBlock, validateDensityBlock, validateAmrapBlock, complexSequenceIssues, buildEmomBlock, protocolCompatible, protocolWeights, recentProtocolsFromResults, preferredRepeatCount, repetitionPenalty, mainQualityPenalty, HARD_CARDIO_POLICY, NORMAL_CARDIO_PREFERENCE, GENTLE_CARDIO_MOVES, gentleCardioMove, blockFamilyVariant, blockFamilyVariantIssues, cardioDemandBound, cardioChallenge, validateMain, mainVarietyIssues, equipmentUsageSeconds, viableEquipmentTypes, primaryEquipment, blockRepeatCount, protocolConditions, selectBlockExercises, selectWarmup, kneeMobilityQualified, upperTrunkTarget, lowerBodyDemand, lowerPrepTarget, selectRampup, scoreRampupCandidate, mainBlocks, normaliseWorkout, SessionPrescriptionError, assessSessionPrescription, generate, swap, swapPreparation };
 
   if (typeof window!=='undefined' && typeof document!=='undefined' && typeof window.addEventListener==='function') window.addEventListener('load',()=>{
     if (document.querySelector('script[data-garagefit-rampup-ui]')) return;

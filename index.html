@@ -2074,8 +2074,13 @@ function generatedBlockTransition(workout,index){
 function buildGeneratedTimeline(workout){
   workout=GarageFitGenerator.normaliseWorkout(workout);
   const timeline=[{kind:'ready',seconds:3}],warmup=workout.warmup.exercises,blocks=workout.main.blocks,cooldown=workout.cooldown.exercises;
+  const playsRampup=workout.workoutFamilyId && GarageFitWorkoutFamilies.getDefinition(workout.workoutFamilyId,workout.workoutFamilyVersion).playsRampup;
+  if(playsRampup&&!GarageFitGenerator.validateFamilyWorkout(workout).valid)throw new Error('This workout no longer meets its family requirements.');
+  const rampup=playsRampup?workout.rampup.exercises:[];
   warmup.forEach((exercise,index)=>{timeline.push(...makeGeneratedExercisePhases(exercise,'warmup',null,index));if(index<warmup.length-1)timeline.push({kind:'rest',section:'warmup',seconds:workout.warmup.restSeconds,nextExercise:warmup[index+1]})});
-  if(warmup.length)timeline.push({kind:'transition',section:'warmup',seconds:3,label:'Warm-up complete',nextExercise:blocks[0].exercises[0]});
+  if(warmup.length)timeline.push({kind:'transition',section:'warmup',seconds:3,label:'Warm-up complete',nextExercise:rampup[0]||blocks[0].exercises[0]});
+  rampup.forEach((exercise,index)=>{timeline.push(...makeGeneratedExercisePhases(exercise,'rampup',null,index));if(index<rampup.length-1)timeline.push({kind:'rest',section:'rampup',seconds:workout.rampup.restSeconds,nextExercise:rampup[index+1]})});
+  if(rampup.length)timeline.push({kind:'transition',section:'rampup',seconds:3,label:'Ramp-up complete',nextExercise:blocks[0].exercises[0]});
   blocks.forEach((block,index)=>{
     appendBlockTimeline(timeline,block,index,blocks.length);
     if(index<blocks.length-1)timeline.push(generatedBlockTransition(workout,index));

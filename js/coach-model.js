@@ -192,6 +192,7 @@
   // Optional, transient context. A dated check-in expires at the local day boundary.
   // Explicit sport reports are bounded context, never performed Coach work.
   const sessionContext = shape({readiness: nullable(shape({value: oneOf(['fresh','normal','tired']), localDate})),
+    technicalPowerConfirmed: nullable(boolean),
     plannedMatchDate: nullable(localDate),
     reportedSportActivity: nullable(arrayOf(shape({sportId: knownSport, localDate,
       intensity: text}, (value, path, errors) => {
@@ -289,16 +290,35 @@
     uniqueBy('exerciseId','exercise')(value.items, path+'.items', errors);
   });
   const workoutFamilyPlan = shape({
-    candidates: arrayOf(shape({workoutFamilyId: id, workoutFamilyVersion: positiveInteger, rationale: text})),
+    candidates: arrayOf(shape({workoutFamilyId: id, workoutFamilyVersion: positiveInteger, rationale: text, emphasis: nullable(id)})),
     excludedImpact: nullable(arrayOf(oneOf(FAMILY_IMPACTS))),
     bodyPositions: nullable(arrayOf(oneOf(FAMILY_BODY_POSITIONS))),
     movementRoom: nullable(boolean),
+    excludedExerciseIds: nullable(arrayOf(id)),
+    technicalPowerConfirmed: nullable(boolean),
     benchmark: nullable(familyBenchmark),
     // Soft composition preference used by the controlled resistance composers.
     resistanceFocus: nullable(oneOf(['push','pull','squat','hinge','lunge','core']))
   }, (value, path, errors) => {
     if (!value.candidates.length || value.candidates.length > FAMILY_PLAN_LIMIT) fail(errors, path+'.candidates', 'must contain one to '+FAMILY_PLAN_LIMIT+' families');
     uniqueBy('workoutFamilyId','family')(value.candidates, path+'.candidates', errors);
+    const families = root.GarageFitWorkoutFamilies;
+    if (families) {
+      for (const [index, candidate] of value.candidates.entries()) {
+        const definition = root.GarageFitData.workoutFamilies[candidate.workoutFamilyId]?.[candidate.workoutFamilyVersion];
+        if (definition || candidate.emphasis != null) {
+          try { families.validateEmphasis(definition || {}, candidate.emphasis); }
+          catch (error) { fail(errors, path+'.candidates['+index+'].emphasis', error.message); }
+        }
+      }
+      if (value.excludedExerciseIds != null) {
+        try { families.validateExerciseExclusions(value.excludedExerciseIds, root.GarageFitData.exercises); }
+        catch (error) { fail(errors, path+'.excludedExerciseIds', error.message); }
+      }
+      if (value.technicalPowerConfirmed != null && !value.candidates.some(candidate =>
+        root.GarageFitData.workoutFamilies[candidate.workoutFamilyId]?.[candidate.workoutFamilyVersion]?.technicalPowerExerciseId))
+        fail(errors, path+'.technicalPowerConfirmed', 'requires a family candidate that supports technical power');
+    }
     for (const key of ['excludedImpact','bodyPositions']) if (Array.isArray(value[key]) && new Set(value[key]).size !== value[key].length) fail(errors, path+'.'+key, 'must be unique');
     // A benchmark belongs to the plan's first (intended) family: it never changes family identity.
     if (!isMissing(value.benchmark) && (value.candidates[0].workoutFamilyId !== value.benchmark.workoutFamilyId
