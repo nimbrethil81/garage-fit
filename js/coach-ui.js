@@ -347,6 +347,17 @@
         preview = null;
         throw new Error('The local day changed. Prepare today’s session again.');
       }
+      if (!tracker && preview.plan.prescription.workoutFamilyPlan?.candidates[0]?.emphasis) {
+        const family = preview.plan.prescription.workoutFamilyPlan;
+        const constraints = preview.workout.familyConstraints;
+        const changed = ['excludedExerciseIds','excludedImpact','bodyPositions','movementRoom','technicalPowerConfirmed'].some(key =>
+          JSON.stringify(family[key]) !== JSON.stringify(constraints?.[key]));
+        const validation = root.GarageFitGenerator.validateFamilyWorkout(preview.workout,{catalogue,equipment:preview.today.equipment});
+        if (changed || family.candidates[0].emphasis!==preview.workout.emphasis || !validation.valid) {
+          preview=null; previewKey=null;
+          throw new Error('Today’s workout no longer fits the confirmed options. Prepare it again before starting.');
+        }
+      }
       const plannedWork = tracker ? tracker.plannedWork() : root.GarageFitSessionTracker.plannedWorkFromTimeline(buildTimeline(preview.workout));
       const substitutions = preview.today.anchorSubstitutions || {};
       plannedWork.forEach(item => { if (substitutions[item.requirementId]) item.exerciseId = state.anchors.find(anchor => anchor.requirementId === item.requirementId).exerciseId; });
@@ -540,7 +551,7 @@
       const controls=el('coachContent').querySelectorAll('button,select,input');
       [...controls].find(node=>node.getAttribute('aria-label')===focusLabel || node.textContent===focusLabel)?.focus();
     }
-    function renderAdjust(wrap) {
+    function renderAdjust(wrap, plan) {
       const details = document.createElement('details'), summary = document.createElement('summary'); summary.textContent = 'Adjust today'; details.className = 'generator-options'; details.append(summary);
       details.id='coachAdjustToday';
       const readiness=options.sessionContext?.readiness?.value || 'normal';
@@ -591,6 +602,12 @@
       const easy = document.createElement('label'), check = document.createElement('input'); check.type = 'checkbox'; check.checked = options.easyToday;
       check.setAttribute('aria-label','Easy today');
       check.onchange = () => { options.easyToday = check.checked; adjustmentOpen=true; renderToday('Easy today'); }; easy.append(check, paragraph(controller.snapshot().state.anchors.length ? 'Easy today · keep your current targets' : 'Easy today')); details.append(easy);
+      if (plan.prescription?.workoutFamilyPlan?.candidates[0]?.emphasis==='directional-power') {
+        const room=tennisViews.selectField('Movement space today',[['small','Limited room'],['room','Room for travelling steps']],
+          options.smallSpace===false?'room':'small');
+        room.select.onchange=()=>{options.smallSpace=room.select.value!=='room'; renderToday('Movement space today');};
+        details.append(room.field);
+      }
       const select = document.createElement('select'); select.setAttribute('aria-label', 'Body emphasis');
       [['','Whole body'],['upper','Upper'],['lower','Lower'],['core','Core']].forEach(([value,label]) => { const option = document.createElement('option'); option.value=value; option.textContent=label; select.append(option); });
       select.value=options.bodyFocus || ''; select.onchange=() => { options.bodyFocus=select.value || null; adjustmentOpen=true; renderToday('Body emphasis'); }; if (!isTennis()) details.append(heading('Body emphasis'), select);
@@ -717,8 +734,11 @@
     // shared Your progress and Programme settings destinations.
     function renderHome(wrap, current) {
       const state=current.state, now=new Date().toISOString(), tennis=isTennis();
-      if (options.sessionContext?.readiness && options.sessionContext.readiness.localDate!==localDay(now))
+      if (options.sessionContext?.readiness && options.sessionContext.readiness.localDate!==localDay(now)) {
         options.sessionContext.readiness={value:'normal',localDate:localDay(now)};
+        delete options.sessionContext.technicalPowerConfirmed;
+        delete options.smallSpace;
+      }
       const review=def.openEnded?null:controller.review(), reviewDue=!!review?.due && state.status==='active';
       const plan=state.status==='active' && !sessionActive && !reviewDue?controller.plan(options):null;
       const intro=document.createElement('div'), title=document.createElement('div'), status=document.createElement('span');
@@ -745,7 +765,7 @@
         wrap.append(card);
       }
       else {
-        renderAdjust(wrap);
+        renderAdjust(wrap,plan);
         const card=document.createElement('section'); card.className='coach-card';
         card.setAttribute('data-coach-next','');
         const role=plan.prescription?.programmeContext.roleLabel;
@@ -758,7 +778,24 @@
           // A family plan names its intended workout type; the preview shows the delivered one.
           const intended=plan.prescription.workoutFamilyPlan && familyDefinition(plan.prescription.workoutFamilyPlan.candidates[0].workoutFamilyId,
             plan.prescription.workoutFamilyPlan.candidates[0].workoutFamilyVersion);
-          card.append(paragraph([role || intended?.name,plan.prescription.duration+' min',intended && plan.prescription.difficulty==='easy' ? 'Easy' : null].filter(Boolean).join(' · ')),button('View today’s workout',prepare,true));
+          card.append(paragraph([role || intended?.name,plan.prescription.duration+' min',intended && plan.prescription.difficulty==='easy' ? 'Easy' : null].filter(Boolean).join(' · ')));
+          const family=plan.prescription.workoutFamilyPlan, swing=catalogue['kettlebell-swing'];
+          if (family?.candidates[0]?.emphasis==='directional-power' && plan.prescription.difficulty!=='easy'
+            && !family.excludedImpact.includes(swing.impact) && !family.excludedExerciseIds.includes(swing.id)
+            && root.GarageFitGenerator.requirementsMet(swing,options.equipment)) {
+            const suitability=tennisViews.selectField('Kettlebell swings today',
+              [['','Choose for this workout'],['yes','Yes, I’m comfortable'],['no','Use foundations']],
+              options.sessionContext.technicalPowerConfirmed===true?'yes':options.sessionContext.technicalPowerConfirmed===false?'no':'');
+            const help=paragraph('Confirm only if you know the swing, feel comfortable doing it today and have a suitable kettlebell weight.');
+            help.id='coach-swing-suitability'; suitability.select.setAttribute('aria-describedby',help.id);
+            suitability.select.onchange=()=>{
+              if(suitability.select.value)options.sessionContext.technicalPowerConfirmed=suitability.select.value==='yes';
+              else delete options.sessionContext.technicalPowerConfirmed;
+              renderToday('Kettlebell swings today');
+            };
+            card.append(suitability.field,help);
+          }
+          card.append(button('View today’s workout',prepare,true));
           if (tennis && role && ROLE_PURPOSES[plan.prescription.sessionRole]) card.append(paragraph(ROLE_PURPOSES[plan.prescription.sessionRole]));
           else if (intended) card.append(paragraph(root.GarageFitWorkoutFamilies.getDescription(intended.id)));
           const event=plan.rationale.priorities.event;
@@ -1194,6 +1231,13 @@
     function blockLabel(block,workout) {
       if(workout?.workoutFamilyId==='full-body-challenges'&&workout.workoutFamilyVersion===2)
         return root.GarageFitWorkoutPreview.protocolLabel(block,workout);
+      if (workout?.emphasis==='directional-power') {
+        if (block.familyContext?.role==='power') {
+          const sets=block.prescription.rounds, rest=root.GarageFitGenerator.resolvedOccurrences(block)[0]?.restAfter;
+          return sets===1?'Swing rehearsal':sets+' swing sets · '+rest+' sec rest between sets';
+        }
+        return root.GarageFitWorkoutPreview.protocolLabel(block);
+      }
       // A superset label already names its changeover and post-pair rest.
       const rest=block.protocol==='rounds' && block.prescription.rounds>1 ? block.prescription.roundRestSeconds+' sec rest between rounds' : null;
       return [root.GarageFitWorkoutPreview.protocolLabel(block),rest].filter(Boolean).join(' · ');
@@ -1223,7 +1267,19 @@
       const header=document.createElement('div'); header.className='coach-preview-header';
       header.append(text('div','preview-kicker',[prescription.duration+' min',programmeStatus(state),identity && prescription.difficulty==='easy' ? 'Easy' : null].filter(Boolean).join(' · ')),
         text('h2','preview-rounds',context.roleLabel || identity?.label || def.name));
-      if (identity) header.append(text('p','equipment-note coach-preview-purpose',root.GarageFitWorkoutFamilies.getDescription(workout.workoutFamilyId)));
+      if (workout.emphasis==='directional-power') {
+        const loaded=workout.familyStyleId==='loaded-power', constraints=workout.familyConstraints;
+        const swing=catalogue['kettlebell-swing'];
+        const reason=loaded?'Practise kettlebell swing sets with recovery between sets. Use a familiar, comfortable weight.'
+          : !root.GarageFitGenerator.requirementsMet(swing,preview.today.equipment)?'A kettlebell is needed for swing sets.'
+          : workout.difficulty==='easy'?'Easy uses controlled movement.'
+          : constraints.excludedImpact?.includes(swing.impact)||constraints.excludedExerciseIds?.includes(swing.id)?'Today’s restrictions rule out swings.'
+          : !constraints.technicalPowerConfirmed?'Swing suitability was not confirmed for this workout.'
+          : 'Swings and their preparation could not fit today’s options.';
+        header.append(text('p','equipment-note coach-preview-purpose',loaded?'Loaded power':'Directional foundations'));
+        const status=text('p','coach-preview-status',reason);
+        status.setAttribute('role','status'); header.append(status);
+      } else if (identity) header.append(text('p','equipment-note coach-preview-purpose',root.GarageFitWorkoutFamilies.getDescription(workout.workoutFamilyId)));
       const kit = text('p','equipment-note','');
       const preparation = preparationPreview?.(kit,buildTimeline(workout).find(phase => phase.kind === 'exercise')?.exercise,preview.today.equipment);
       if (kit.textContent) header.append(kit);
@@ -1252,7 +1308,7 @@
               if (!revised.workout) { previewEditing=false; showScreen('coach'); render(); showBlocked(revised); return; }
               renderPreview(revised);
             }));
-          } else if (previewEditing && !block.benchmark && (!anchor || anchor.importance!=='required')) {
+          } else if (previewEditing && !block.benchmark && block.familyContext?.role!=='power' && (!anchor || anchor.importance!=='required')) {
             controls.push(rowControl('Swap','Swap '+exercise.name,() => { root.GarageFitGenerator.swap(workout,index,exerciseIndex,{catalogue,equipment:preview.today.equipment}); renderPreview(preview); }));
           }
           list.append(ui.exerciseRow({index:exerciseIndex,marker:ui.supersetMarker(block,exerciseIndex),name:exercise.name,
@@ -1267,7 +1323,11 @@
         const list=text('ol','preview-list','');
         (part ? part.exercises : []).forEach((exercise,index) => {
           ui.appendSetupTransitions(list,workout,{section:key,exerciseIndex:index});
-          list.append(ui.exerciseRow({index,name:exercise.name,prescription:ui.formatPrescription(exercise),instruction:catalogue[exercise.id]?.instruction,exerciseId:exercise.id}));
+          const controls=workout.emphasis&&previewEditing&&['warmup','rampup'].includes(key)
+            ? [rowControl('Swap','Swap '+exercise.name,()=>{
+              root.GarageFitGenerator.swapPreparation(workout,key,index,{catalogue,equipment:preview.today.equipment}); renderPreview(preview);
+            })] : undefined;
+          list.append(ui.exerciseRow({index,name:exercise.name,prescription:ui.formatPrescription(exercise),instruction:catalogue[exercise.id]?.instruction,exerciseId:exercise.id,controls}));
         });
         owned.forEach(item => blockRows(list,blocks[item.blockIndex],item.blockIndex));
         section(title+' · '+ui.sectionDurationLabel(sectionPlan.seconds[key]),list);
@@ -1321,6 +1381,20 @@
     function isBenchmarkPhase(phase) {
       return !!phase && phase.kind==='exercise' && phase.section==='main' && phase.protocol==='rounds' && !phase.timed && !!phase.benchmark;
     }
+    function isPowerSet(phase) {
+      return phase?.kind==='exercise' && !phase.timed && phase.familyContext?.workoutFamilyVersion===7
+        && phase.familyContext.role==='power' && phase.trainingSection!=='rampup';
+    }
+    function renderPowerSet(phase, tracker) {
+      const actual=tracker.outcome(phase.occurrenceId)?.sets?.[0];
+      activeResistance={powerSet:true};
+      el('coachResistanceSetup').classList.add('hidden');
+      el('coachNumericLoad').classList.add('hidden');
+      el('coachAnchorPlanned').textContent='Use a familiar weight. Stop the set if your form changes.';
+      el('coachActualReps').value=actual?.reps ?? '';
+      el('coachAnchorEdit').open=false;
+      updateActualSummary();
+    }
     function renderBenchmark(phase, tracker) {
       const benchmark=phase.benchmark, existing=tracker.outcome(phase.occurrenceId), actual=existing && existing.sets && existing.sets[0];
       activeResistance={requirementId:'benchmark:'+benchmark.benchmarkId, setup:benchmark.setupId, numericLoad:false, ready:false, benchmark:true};
@@ -1333,10 +1407,15 @@
       el('coachAnchorEdit').open=true; updateActualSummary();
     }
     function renderAnchor(phase, tracker) {
-      const benchmark=sessionActive && isBenchmarkPhase(phase), anchor=!benchmark && sessionActive && isProgressionAnchor(phase) && phase.exercise.coachAnchor;
-      el('coachAnchorLog').classList.toggle('hidden',!anchor && !benchmark); el('coachSkipBtn').classList.toggle('hidden',!sessionActive || !phase || phase.kind!=='exercise' || phase.timed);
+      const benchmark=sessionActive && isBenchmarkPhase(phase), power=sessionActive && isPowerSet(phase);
+      const anchor=!benchmark && sessionActive && isProgressionAnchor(phase) && phase.exercise.coachAnchor;
+      el('coachAnchorLog').classList.toggle('hidden',!anchor && !benchmark && !power);
+      el('coachAnchorLog').setAttribute('aria-label',power?'Swing set result':'Anchor result');
+      el('coachAnchorEdit').querySelector('summary').textContent=power?'Record swing reps':'Edit result';
+      el('coachSkipBtn').classList.toggle('hidden',!sessionActive || !phase || phase.kind!=='exercise' || phase.timed);
       el('coachSameSetupText').textContent='I used the same resistance setup';
       if (benchmark) { renderBenchmark(phase,tracker); return; }
+      if (power) { renderPowerSet(phase,tracker); return; }
       if (!anchor) return;
       const preview=controller.snapshot().preview, resistance=preview.plan.prescription.programmeContext.anchorResistance;
       activeResistance=resistance && resistance[anchor.requirementId] ? {...resistance[anchor.requirementId],requirementId:anchor.requirementId, prescriptionId:preview.plan.prescription.prescriptionId} : null;
@@ -1356,7 +1435,9 @@
     function actualSet() {
       const reps=el('coachActualReps').value, load=el('coachActualLoad').value;
       const set={reps: reps===''?null:Number(reps), load:load===''?null:Number(load)};
-      if (activeResistance && activeResistance.benchmark) {
+      if (activeResistance?.powerSet) {
+        set.load=null;
+      } else if (activeResistance && activeResistance.benchmark) {
         set.load=null;
         if (el('coachSameSetup').checked) set.resistanceSetup=activeResistance.setup;
       } else if (activeResistance && !activeResistance.numericLoad) {
@@ -1370,6 +1451,11 @@
     }
     function updateActualSummary() {
       try { const set=actualSet();
+        if (activeResistance?.powerSet) {
+          el('coachActualSummary').textContent=set.reps===null?'Enter your reps to confirm the set. Blank keeps the count unknown.'
+            : set.reps===0?'Zero reps will be recorded as skipped.':set.reps+' actual reps';
+          return;
+        }
         if (activeResistance && activeResistance.benchmark) { el('coachActualSummary').textContent='Optional benchmark · Next records: '+(set.reps===null?'reps not entered, so nothing to compare':set.reps+' reps')
           +(set.resistanceSetup?' · bodyweight setup confirmed':set.reps===null?'':' · setup not confirmed, so it cannot be compared'); return; }
         el('coachActualSummary').textContent='Next confirms: '+(set.reps===null?'unknown reps':set.reps+' reps')+' · '+(activeResistance && !activeResistance.numericLoad ? set.resistanceSetup?'resistance setup confirmed':'setup not confirmed, so your target stays the same' : set.load===null?'load unknown':set.load+' '+set.loadUnit+(set.loadInterpretation==='per-item'?' each':' total')); } catch(error) { el('coachActualSummary').textContent=error.message; }
@@ -1382,6 +1468,13 @@
         else if (isBenchmarkPhase(phase) && sessionActive) {
           // Done records exactly what was entered: blank reps or an unconfirmed setup stay unknown.
           const set=actualSet(); await tracker.recordAnchor(phase.occurrenceId,{status:'completed',sets:[set],targetAchieved:null});
+        }
+        else if (isPowerSet(phase) && sessionActive) {
+          const {reps}=actualSet();
+          if (reps===0) await tracker.recordSkip(phase.occurrenceId);
+          else if (reps===null) await tracker.recordPartial(phase.occurrenceId,{note:'Reps not recorded'});
+          else if (reps<phase.plannedPrescription.value) await tracker.recordPartial(phase.occurrenceId,{sets:[{reps}]});
+          else await tracker.recordDone(phase.occurrenceId,{sets:[{reps}]});
         }
         else if (isProgressionAnchor(phase)) { const set=actualSet(); await tracker.recordAnchor(phase.occurrenceId,{status:'completed',sets:[set],targetAchieved:set.reps===null?null:set.reps>=phase.exercise.prescription.value}); if (set.resistanceSetup) sessionSetups[activeResistance.requirementId]=set.resistanceSetup; }
         else await tracker.recordDone(phase.occurrenceId);

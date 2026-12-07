@@ -201,10 +201,19 @@
   }
   function validateDefinition(definition) {
     strength.validateDefinition(definition);
-    if (definition.movementFamilyPolicy && (definition.movementFamilyPolicy.workoutFamilyId !== 'athletic-movement'
-      || definition.movementFamilyPolicy.workoutFamilyVersion !== (definition.version >= 10 ? 6 : 5)
-      || Object.values(definition.sessionRoles).flat().some(role => definition.roleCompositionPolicy.roles[role.id]
-        && role.anchorLimits.some(limit => limit !== 0)))) throw new Error('Invalid Tennis movement family policy.');
+    const movement = definition.movementFamilyPolicy, movementRoles = definition.roleCompositionPolicy?.roles;
+    if (definition.version === 11) {
+      const pins = movement?.roles, roles = Object.keys(movementRoles || {});
+      if (!pins || Object.keys(movement).length !== 1 || roles.length !== 3 || Object.keys(pins).length !== roles.length
+        || roles.some(role => {
+          const pin=pins[role], adapted=role==='movement-power';
+          return !pin||Object.keys(pin).length!==(adapted?3:2)||pin.workoutFamilyId!=='athletic-movement'
+            ||pin.workoutFamilyVersion!==(adapted?7:6)||pin.emphasis!==(adapted?'directional-power':undefined);
+        })) throw new Error('Invalid Tennis role family pins.');
+    } else if (movement && (movement.workoutFamilyId !== 'athletic-movement'
+      || movement.workoutFamilyVersion !== (definition.version === 10 ? 6 : 5))) throw new Error('Invalid Tennis movement family policy.');
+    if (movement && Object.values(definition.sessionRoles).flat().some(role => movementRoles[role.id]
+      && role.anchorLimits.some(limit => limit !== 0))) throw new Error('Tennis family roles must be anchor-free.');
     validateProgrammeSettings({settings: settings(definition)});
     if (definition.anchorRotationPolicy !== undefined &&
       (definition.anchorRotationPolicy.tieBreak !== 'last-performed' || Object.keys(definition.anchorRotationPolicy).length !== 1))
@@ -303,9 +312,16 @@
     if (!planned.length) return false;
     const work = evidence.performances.filter(item => item.section === 'main'
       && item.semanticConfidence === 'derived' && item.status === 'completed' && item.exposure.value >= 1);
-    if (!planned.every(item => work.some(done => done.occurrenceId === item.occurrenceId))) return false;
     const member = (item, role) => root.GarageFitWorkoutFamilies.getMembership({
       workoutFamilyId: result.workoutFamilyId, workoutFamilyVersion: result.workoutFamilyVersion, role}, item.exerciseId);
+    if (!planned.every(item => work.some(done => {
+      if(done.occurrenceId!==item.occurrenceId)return false;
+      if(result.workoutFamilyVersion!==7)return true;
+      if(item.prescription?.timed)return done.sets.reduce((sum,set)=>sum+(set.seconds.value||0),0)>=item.prescription.seconds
+        && ['footwork','control','integrated','conditioning'].some(role=>member(done,role));
+      return member(item,'power')&&member(done,'power')
+        && done.sets.reduce((sum,set)=>sum+(set.reps.value||0),0)>=item.prescription.reps;
+    }))) return false;
     return work.some(item => member(item,'footwork')) && work.some(item => member(item,'control'))
       && work.some(item => member(item,'integrated'));
   }
@@ -393,7 +409,7 @@
       target: timed ? {type: 'timed', seconds: exercise.prescription.value}
         : {type: 'reps', minReps: exercise.prescription.value, maxReps: exercise.prescription.value}};
   }
-  function buildPrescription({definition, catalogue, state, history, today, priorities, assessSessionPrescription, allowRoleFallback = true}) {
+  function buildPrescription({definition, catalogue, state, history, today, priorities, assessSessionPrescription, allowRoleFallback = true, roleFallback = false}) {
     const adaptation = priorities.adaptation;
     const event = priorities.event, final = event?.phase === 'final';
     const requestedDuration = today.duration === undefined ? definition.sessionTemplate.duration : today.duration;
@@ -489,10 +505,24 @@
       for (const key of ['requiredAnchors','preferredAnchors','movementPriorities','bodyRegionPriorities',
         'avoidConstraints','protocolConstraints','optionalMainExerciseIds','mainTimeLimitSeconds',
         'maximumDurationSeconds','variationPreference']) delete family[key];
-      family.workoutFamilyPlan = {candidates: [{...definition.movementFamilyPolicy,
-        rationale: 'Coordinated footwork, single-leg control and integrated athletic effort with preparation and recovery.'}],
+      const plannedPin = definition.movementFamilyPolicy.roles?.[role.id] || definition.movementFamilyPolicy;
+      // The new emphasis is for a scheduled Movement & Power session. An unavailable
+      // strength role keeps the released family fallback and its established constraints.
+      const pin = roleFallback && plannedPin.emphasis ? definition.movementFamilyPolicy.roles['movement-conditioning'] : plannedPin;
+      family.workoutFamilyPlan = {candidates: [{...pin,
+        rationale: pin.emphasis ? 'Directional footwork, single-leg control and power or its foundations, with conditioning after technical work.'
+          : 'Coordinated footwork, single-leg control and integrated athletic effort with preparation and recovery.'}],
         movementRoom: today.smallSpace === false,
         excludedImpact: ['low','medium','high'].filter(impact => !(today.allowedImpact || ['low','medium']).includes(impact))};
+      if (pin.emphasis) {
+        const applicable = (definition.sessionTemplate.avoidConstraints || []).filter(item => item.importance === 'hard');
+        if (applicable.some(item => !item.exerciseId))
+          throw new Error('This Tennis family plan cannot represent a programme-level avoidance by movement or body region.');
+        const space = today.smallSpace ? availability.flatMap(item => item.candidates.filter(candidate=>candidate.reasons.includes('space'))
+          .map(candidate=>candidate.exerciseId)) : [];
+        family.workoutFamilyPlan.excludedExerciseIds = [...new Set(['jumping-jacks','star-jumps',...applicable.map(item=>item.exerciseId),...space])];
+        family.workoutFamilyPlan.technicalPowerConfirmed = today.sessionContext?.technicalPowerConfirmed === true;
+      }
       family.programmeContext.deferredAnchorRequirementIds = state.anchors.map(anchor => anchor.requirementId);
       family.programmeContext.preflightAvailable = typeof assessSessionPrescription === 'function';
       return Model().createSessionPrescription(family);
@@ -576,7 +606,7 @@
         .sort((a,b) => priorities.earnedRoles[a.id]-priorities.earnedRoles[b.id]);
       for (const alternative of alternatives) {
         const fallback = buildPrescription({definition,catalogue,state,history,today,assessSessionPrescription,
-          priorities: {...priorities,role: alternative},allowRoleFallback: false});
+          priorities: {...priorities,role: alternative},allowRoleFallback: false,roleFallback: true});
         if (fallback.programmeContext.emptySession) continue;
         fallback.programmeContext.requestedRole = role.id;
         fallback.programmeContext.warnings.unshift({code: 'tennis-session-role-unavailable', sessionRole: role.id,

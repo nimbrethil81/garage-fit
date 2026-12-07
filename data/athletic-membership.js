@@ -112,7 +112,15 @@
   families.registerMembershipPolicy({workoutFamilyId: 'athletic-movement', workoutFamilyVersion: 1, entries: build(MEMBERS, 1)});
   families.registerMembershipPolicy({workoutFamilyId: 'athletic-movement', workoutFamilyVersion: 4, entries: build(MEMBERS.concat(ADDITIONS), 2)});
   families.registerMembershipPolicy({workoutFamilyId: 'athletic-movement', workoutFamilyVersion: 5, entries: build(MEMBERS.concat(ADDITIONS, V5_ADDITIONS), 3)});
-  families.registerMembershipPolicy({workoutFamilyId: 'athletic-movement', workoutFamilyVersion: 6, entries: build(MEMBERS.concat(ADDITIONS, V5_ADDITIONS, V6_ADDITIONS, [
+  const v6 = build(MEMBERS.concat(ADDITIONS, V5_ADDITIONS, V6_ADDITIONS, [
     ['fast-feet', ['conditioning'], false], ['in-in-out-out-steps', ['conditioning'], false]
-  ]), 4)});
+  ]), 4);
+  families.registerMembershipPolicy({workoutFamilyId: 'athletic-movement', workoutFamilyVersion: 6, entries: v6});
+  families.registerMembershipPolicy({workoutFamilyId: 'athletic-movement', workoutFamilyVersion: 7, entries: [
+    ...v6,
+    {exerciseId: 'kettlebell-swing', role: 'power', minimumDifficulty: 'normal', protocols: ['rounds'],
+      prescriptions: [{type: 'reps', minValue: 4, maxValue: 10, secondsPerRep: 2}]},
+    {exerciseId: 'dumbbell-wood-chop', role: 'integrated', minimumDifficulty: 'normal', protocols: ['rounds'],
+      prescriptions: [{type: 'timed', minValue: 30, maxValue: 40}]}
+  ]});
 })(typeof window !== 'undefined' ? window : globalThis);

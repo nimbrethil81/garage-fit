@@ -1084,9 +1084,32 @@ old history but starts a new instance, rather than migrating targets.
 
 ### Tennis v10
 
-New Tennis starts pin programme v10, keeping mapping v5 and using Athletic v6 for
+Tennis v10 keeps mapping v5 and uses Athletic v6 for
 the normal movement roles. The shared composer receives a transient Tennis context
 hint for lateral/single-leg technical emphasis. Saved v9 remains on Athletic v5.
 V10 retains the strength progression and lighter/readiness/consolidation/event
 safeguards, and the performed-only movement-role rule. Finish and Start creates a
 new instance while keeping old history. [Athletic v6 composition](WORKOUT_FAMILIES.md#athletic-movement-composition-v6-and-membership-v4-403-current)
+
+### Tennis v11 and Athletic Movement v7
+
+New Tennis starts use v11. It pins the usual Movement & Power role to Athletic Movement
+v7 with the explicit `directional-power` emphasis. Its other movement roles and
+released role fallbacks retain Athletic v6. Existing readiness, event and
+caller-avoid paths still use their protected prescriptions. Tennis v10 and
+earlier instances keep their saved version. Finish and Start creates a new
+instance with new anchor targets. Previous results stay with their original instance.
+
+Coach asks about swing suitability for the current workout when the equipment and
+constraints permit it. The prepared workout carries the confirmed options through
+preview and edits. Results and interrupted drafts retain the existing family
+identity and occurrence evidence. Reload recovers saved outcomes against the
+original planned occurrences; it does not rebuild or restart the interrupted workout.
+
+General Fitness still composes Athletic v6 by default. Cross-source timed-only
+v7 Main uses v7 conditioning membership and the existing measured-time calibration.
+Mixed v7 Main contributes Athletic work in proportion to confirmed planned
+occurrences, using recorded seconds for timed work and recorded reps for rep sets.
+A measured and completed ballistic Main set at its prescribed target contributes
+a categorical recovery signal. Rep estimates never enter performed seconds or
+conditioning shares.

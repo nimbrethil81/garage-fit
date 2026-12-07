@@ -543,10 +543,232 @@
     }
     return [...new Set(issues)];
   }
+  // #445: directional practice, power or its foundations, then conditioning. This
+  // version uses the shared rounds resolver, phase selectors and setup accounting.
+  const SWING='kettlebell-swing', WOOD_CHOP='dumbbell-wood-chop';
+  const POWER_REST=75;
+  const DIRECTIONAL_TRAVEL=['lateral-shuffle-and-stop','forward-back-acceleration-and-stop','step-out-and-brake',
+    'crossover-step-and-recover','drop-step-and-recover','grapevine-cross-steps','lateral-shuffle'];
+  const DIRECTIONAL_FEET=['lateral-line-steps','lateral-step-and-stick','forward-back-line-steps','quarter-turn-pivot-steps',
+    'split-stance-step-switches','four-square-steps','in-in-out-out-steps','180-degree-step-turns'];
+  const SINGLE_LEG=['single-leg-hip-hinge-reach','clock-step-balance','single-leg-balance-reach','lateral-lunge-to-balance',
+    'transverse-lunge-to-balance','lateral-step-and-stick','tandem-step-and-hold'];
+  const ROTATION=['reverse-lunge-with-rotation','quarter-turn-pivot-steps','transverse-lunge-to-balance','knee-to-opposite-elbow'];
+  const FOUNDATIONS=['squat-to-alternating-knee-drive','reverse-lunge-knee-drive','lateral-lunge-to-balance','alternating-lateral-lunge',
+    'low-impact-speed-skaters','cossack-squat','transverse-lunge-to-balance','reverse-lunge-with-rotation'];
+  const RHYTHM=['low-impact-speed-skaters','boxer-step-and-punches','forward-back-aerobic-steps','fast-feet','side-step-knee-lift',
+    'power-march','step-jacks','high-knee-power-steps','in-in-out-out-steps'];
+  const RAMP=['four-square-steps','alternating-overhead-reach-side-shift','kettlebell-deadlift'];
+
+  function directionalContext(constraints, difficulty, role) {
+    const {excludedImpact, bodyPositions, movementRoom, excludedExerciseIds, technicalPowerConfirmed}=constraints;
+    return {workoutFamilyId:FAMILY,workoutFamilyVersion:7,role,difficulty,
+      excludedImpact:[...new Set([...(excludedImpact||[]),'high'])],movementRoom:movementRoom===true,technicalPowerConfirmed:technicalPowerConfirmed===true,
+      ...(bodyPositions===undefined?{}:{bodyPositions}),...(excludedExerciseIds===undefined?{}:{excludedExerciseIds})};
+  }
+  const directionalStage=block=>block.id==='directional-swing-rehearsal'?'rampup':'main';
+  function directionalRest(a,b,role) {
+    if(role==='power')return POWER_REST;
+    if(role==='conditioning')return 20;
+    if(G.sideCount(a)===2||G.sideCount(b)===2||a.impact==='medium'||b.impact==='medium')return 18;
+    return 12;
+  }
+  function directionalBlock(id, role, list, rounds, context, valueFor) {
+    const sequence=Array.from({length:rounds},()=>list).flat();
+    return {id:'directional-'+id,protocol:'rounds',intent:role==='conditioning'?'conditioning':'accessory',familyContext:context,
+      exercises:JSON.parse(JSON.stringify(list)),prescription:{rounds,exerciseRestSeconds:0,roundRestSeconds:0},
+      occurrenceTargets:sequence.map(ex=>({plannedPrescription:{type:role==='power'?'reps':G.sideCount(ex)===2?'unilateral-timed':'timed',value:valueFor(ex)}})),
+      occurrenceRecoverySeconds:sequence.slice(1).map((ex,i)=>directionalRest(sequence[i],ex,role))};
+  }
+
+  function directionalPhases({catalogue, equipment:owned=[], random, duration, difficulty}, main, loaded) {
+    const eligible=Object.fromEntries(Object.entries(catalogue).filter(([,ex])=>ex.bodyPosition==='standing'
+      && !ex.equipment.length && !ex.setupProfile && ex.impact==='low'));
+    const warmup=G.selectWarmup(eligible,duration<=10?65:duration<=20?100:duration===30?145:170,owned,main,random,
+      {focus:'balanced',mainDemandExercises:main});
+    const rampup=G.selectRampup(Object.fromEntries(RAMP.slice(0,2).filter(id=>eligible[id]).map(id=>[id,eligible[id]])),
+      duration<=15?30:50,owned,main,warmup.exercises,'balanced',random,difficulty);
+    const deadlift=catalogue['kettlebell-deadlift'];
+    if(loaded) {
+      const rehearsal=G.phaseExercise(deadlift,'rampup');
+      rampup.estimatedSeconds+=rehearsal.estimatedSeconds+(rampup.exercises.length?rampup.restSeconds:0);
+      rampup.exercises.push(rehearsal);
+    }
+    const cooldownPool=Object.fromEntries(Object.entries(eligible).filter(([,ex])=>
+      ex.stretchTargets?.some(target=>['calves','hamstrings','adductors','hip-flexors','glutes','quadriceps','trunk'].includes(target))));
+    const cooldown=G.buildCooldown(cooldownPool,duration<=10?65:duration<=20?100:duration===30?165:185,owned,random);
+    for(const part of [warmup,rampup,cooldown])if(part.exercises.length)part.estimatedSeconds+=G.BLOCK_TRANSITION_SECONDS;
+    return {warmup,rampup,cooldown};
+  }
+
+  function composeV7(options, request, attempt) {
+    const {catalogue,difficulty,duration,equipment:owned=[],random=Math.random,history=[]}=options;
+    const fail=(message,reason,familyStyleId)=>{
+      const error=new F.FamilyContractError('family-not-feasible',message);
+      Object.assign(error,{reason,familyStyleId});throw error;
+    };
+    const context=role=>directionalContext(options,difficulty,role);
+    const eligible=(role,ex)=>ex?.bodyPosition==='standing'&&G.generatedPhaseEligible(ex,'main',owned,difficulty,context(role))
+      &&G.protocolCompatible(ex,'rounds',context(role));
+    const picks=(role,ids)=>ids.map(id=>catalogue[id]).filter(ex=>eligible(role,ex))
+      .map(ex=>({ex,rank:random(),recent:G.recentUsePenalty(ex,history,catalogue)}))
+      .sort((a,b)=>a.recent-b.recent||a.rank-b.rank).map(item=>item.ex);
+    const swing=catalogue[SWING],deadlift=catalogue['kettlebell-deadlift'];
+    const loaded=eligible('power',swing)&&G.generatedPhaseEligible(deadlift,'rampup',owned,difficulty)
+      &&!context('power').excludedImpact.includes(deadlift.impact)&&!attempt.excludedStyleIds.includes('loaded-power');
+    const style=loaded?'loaded-power':'directional-foundations';
+    if(attempt.excludedStyleIds.includes(style))fail('Directional power has no remaining suitable variant.','no-buildable-style');
+    const used=new Set(), plans=[];
+    const grab=(pool,list,amount)=>{for(const ex of pool)if(list.length<amount&&!list.includes(ex))list.push(ex);};
+    const fresh=pool=>[...pool.filter(ex=>!used.has(ex.id)),...pool.filter(ex=>used.has(ex.id))];
+    function add(id,role,exercises,min=1,max=5) {
+      plans.push({id,role,exercises,min,max});exercises.forEach(ex=>used.add(ex.id));
+    }
+    const travel=picks('footwork',DIRECTIONAL_TRAVEL), feet=picks('footwork',DIRECTIONAL_FEET);
+    const footwork=[];
+    grab(travel.filter(ex=>DIRECTIONAL_TRAVEL.slice(0,3).includes(ex.id)),footwork,1);
+    grab(travel,footwork,duration>=20?2:1);
+    for(const plane of ['frontal','sagittal'])if(!footwork.some(ex=>ex.movementPlanes.includes(plane)))
+      grab(feet.filter(ex=>ex.movementPlanes.includes(plane)),footwork,footwork.length+1);
+    grab(feet,footwork,duration<=15?2:3);
+    if(footwork.length<2)fail('Directional practice needs eligible forward/back and lateral footwork.','missing-directional-footwork');
+    if(loaded)add('swing-rehearsal','power',[swing],1,1);
+    add('footwork','footwork',footwork,duration>=20?2:1);
+    if(loaded)add('power','power',[swing],duration>=20?3:2,duration>=20?3:2);
+
+    const integrated=fresh(picks('integrated',FOUNDATIONS)), wood=catalogue[WOOD_CHOP];
+    const rotation=fresh(picks('control',ROTATION)), balance=fresh(picks('control',SINGLE_LEG));
+    if(!integrated.length||!balance.length)fail('These settings leave insufficient integrated movement and single-leg control.','missing-integrated-practice');
+    const foundational=[];
+    if(eligible('integrated',wood))foundational.push(wood);
+    grab(integrated,foundational,duration<=15?2:3);
+    add('integrated','integrated',foundational,duration>=20?2:1);
+    const control=[];
+    grab(fresh(balance),control,1);
+    grab(fresh(rotation),control,2);
+    grab(fresh(balance),control,duration>=30?3:2);
+    add('control','control',control);
+
+    // Longer sessions add distinct directional or integrated practice when the eligible pool can support it.
+    if(duration>=30) {
+      const follow=fresh([...travel,...feet]).filter(ex=>!used.has(ex.id));
+      const count=duration>=45?3:2;
+      if(follow.length>=count)add('recovery-steps','footwork',follow.slice(0,count));
+      const extension=fresh(integrated).filter(ex=>!used.has(ex.id));
+      if(duration>=45&&extension.length>=2)add('integrated-practice','integrated',extension.slice(0,3));
+    }
+    const rhythm=fresh(picks('conditioning',RHYTHM)), energetic=rhythm.find(ex=>ex.cardio>=3);
+    if(energetic&&rhythm.length>=2&&duration>=15) {
+      const repeated=[energetic];
+      grab(rhythm,repeated,duration>=30?3:2);
+      add('repeated-effort','conditioning',repeated,1,4);
+    }
+
+    const sections=directionalPhases({...options,equipment:owned,random},plans.flatMap(plan=>plan.exercises),loaded);
+    if(Object.values(sections).some(part=>!part.exercises.length))fail('Directional power needs enough eligible movements for preparation and a gentle finish.','preparation-not-feasible',style);
+    if(sections.warmup.diagnostics?.includes('warmup:knee-mobility-unavailable'))
+      fail('Today’s exclusions leave no eligible knee-mobility exercise for the warm-up.','preparation-not-feasible');
+    const limit=duration*60-Object.values(sections).reduce((total,part)=>total+part.estimatedSeconds,0);
+    const configurations=plans.map(plan=>{
+      const bounds=plan.exercises.map(ex=>{
+        const membership=F.getMembership(context(plan.role),ex.id);
+        if(plan.role==='power') {
+          const value=plan.id==='swing-rehearsal'?4:difficulty==='hard'?10:8;
+          return {target:value,max:value,step:0};
+        }
+        const {minValue,maxValue}=membership.prescriptions.find(target=>target.type.includes('timed'));
+        const sided=G.sideCount(ex)===2;
+        const preferred=ex.id===WOOD_CHOP?30:plan.role==='conditioning'?(difficulty==='easy'?25:35):sided?15:difficulty==='easy'?18:22;
+        const cap=ex.id===WOOD_CHOP?40:plan.role==='conditioning'?(difficulty==='easy'?30:40):sided?25:30;
+        return {target:Math.max(minValue,Math.min(preferred,maxValue)),max:Math.min(maxValue,cap),step:G.sideCount(ex)};
+      });
+      return {...plan,bounds,rounds:plan.min};
+    });
+    const make=plan=>directionalBlock(plan.id,plan.role,plan.exercises,plan.rounds,context(plan.role),
+      ex=>plan.bounds[plan.exercises.indexOf(ex)].target);
+    const seconds=plan=>G.estimateBlockDuration(make(plan),owned);
+    let total=configurations.reduce((sum,plan)=>sum+seconds(plan),G.BLOCK_TRANSITION_SECONDS*(plans.length-1));
+    if(total>limit)fail('These directional exercises and their recovery do not fit the time available.','directional-time-not-feasible',style);
+    // Build exposure evenly before lengthening individual efforts; leave unused seconds
+    // when the next appropriate increment would exceed the session budget.
+    for(let round=2;round<=5;round++) {
+      for(const plan of configurations.filter(item=>item.rounds<round&&item.max>=round)) {
+        const increment=seconds({...plan,rounds:plan.rounds+1})-seconds(plan);
+        if(total+increment<=limit){plan.rounds++;total+=increment;}
+      }
+    }
+    let grew=true;
+    while(grew&&total<limit) {
+      grew=false;
+      for(const plan of configurations)for(const bound of plan.bounds) {
+        const increment=bound.step*plan.rounds;
+        if(increment&&bound.target<bound.max&&total+increment<=limit){bound.target++;total+=increment;grew=true;}
+      }
+    }
+    return {familyStyleId:style,sections,blocks:configurations.map(make)};
+  }
+
+  function qualityV7(workout,{catalogue}) {
+    const issues=[],blocks=workout.main.blocks,constraints=workout.familyConstraints||{};
+    const main=blocks.filter(block=>directionalStage(block)==='main');
+    const rehearsal=blocks.filter(block=>directionalStage(block)==='rampup');
+    const loaded=workout.familyStyleId==='loaded-power';
+    const all=(role)=>main.filter(block=>block.familyContext?.role===role).flatMap(G.resolvedOccurrences);
+    const power=all('power'),feet=all('footwork'),control=all('control'),integrated=all('integrated');
+    const direction=new Set(feet.flatMap(item=>item.exercise.movementPlanes));
+    if(new Set(feet.map(item=>item.exercise.id)).size<2||!direction.has('sagittal')||!direction.has('frontal'))issues.push('directional-footwork');
+    if(!control.some(item=>SINGLE_LEG.includes(item.exercise.id)))issues.push('single-leg-control');
+    if(!integrated.some(item=>FOUNDATIONS.includes(item.exercise.id)))issues.push('integrated-foundations');
+    if(![...control,...integrated,...feet].some(item=>item.exercise.movementPlanes.includes('transverse')))issues.push('rotational-practice');
+    const conditioning=all('conditioning');
+    if(conditioning.length&&!conditioning.some(item=>item.exercise.cardio>=3))issues.push('repeated-effort');
+    const powerIndex=main.findIndex(block=>block.familyContext?.role==='power');
+    if(loaded) {
+      const reps=power.map(item=>item.plannedPrescription?.value);
+      if(constraints.technicalPowerConfirmed!==true||main.filter(block=>block.familyContext?.role==='power').length!==1
+        ||power.length!==(workout.duration>=20?3:2)
+        ||power.some((item,index)=>item.exercise.id!==SWING||item.timed||reps[index]<8)
+        ||main.slice(0,powerIndex).some(block=>block.familyContext?.role!=='footwork'))issues.push('loaded-power-dose');
+      const practice=rehearsal.length===1&&rehearsal[0]===blocks[0]?G.resolvedOccurrences(rehearsal[0]):[];
+      const ready=practice.length===1&&practice[0].exercise.id===SWING&&!practice[0].timed&&practice[0].plannedPrescription?.value===4;
+      if(!ready||workout.rampup.exercises.at(-1)?.id!=='kettlebell-deadlift')issues.push('swing-preparation');
+    } else if(power.length||rehearsal.length)issues.push('foundations-has-ballistic-work');
+    const used=new Set();
+    for(const block of blocks) {
+      const role=block.familyContext?.role,expected=directionalContext(constraints,workout.difficulty,role);
+      if(Object.keys(expected).some(key=>JSON.stringify(block.familyContext?.[key])!==JSON.stringify(expected[key]))
+        ||Object.keys(block.familyContext||{}).some(key=>!(key in expected))||block.protocol!=='rounds'
+        ||!['power','footwork','control','integrated','conditioning'].includes(role)
+        ||!block.occurrenceRecoverySeconds||!block.occurrenceTargets)issues.push('block-context:'+block.id);
+      const signature=role+':'+block.exercises.map(ex=>ex.id).sort().join(',');
+      if(directionalStage(block)==='main'&&used.has(signature))issues.push('duplicated-combination');
+      if(directionalStage(block)==='main')used.add(signature);
+      const occurrences=G.resolvedOccurrences(block);
+      for(const [index,item] of occurrences.entries()){
+        const ex=item.exercise,next=occurrences[index+1];
+        if(ex.bodyPosition!=='standing'||ex.impact==='high'||role!=='power'&&!item.timed)issues.push('technical-work:'+ex.id);
+        if(next&&item.restAfter<directionalRest(ex,next.exercise,role))issues.push('recovery:'+block.id);
+      }
+    }
+    for(const key of ['warmup','rampup','cooldown']) {
+      const part=workout[key],exercises=part.exercises;
+      if(!exercises.length||exercises.some(ex=>catalogue[ex.id]?.impact!=='low'||ex.bodyPosition!=='standing'
+        ||ex.setupProfile||key==='rampup'&&!RAMP.includes(ex.id)||key==='cooldown'&&!catalogue[ex.id]?.stretchTargets?.length))
+        issues.push('phase:'+key);
+      const seconds=exercises.reduce((sum,ex)=>sum+(ex.prescription.type.includes('timed')
+        ?ex.prescription.value*G.sideCount(ex):G.phaseExercise(catalogue[ex.id],key).estimatedSeconds),0);
+      if(part.estimatedSeconds!==seconds+part.restSeconds*Math.max(0,exercises.length-1)+G.BLOCK_TRANSITION_SECONDS)
+        issues.push('phase-timing:'+key);
+    }
+    issues.push(...G.validatePreparation(workout.warmup,workout.rampup,main.flatMap(block=>block.exercises)));
+    return [...new Set(issues)];
+  }
+
   G.registerFamilyComposer(FAMILY,1,composeV1,quality,stageSection);
   G.registerFamilyComposer(FAMILY,2,composeV2,qualityV2,stageSection);
   G.registerFamilyComposer(FAMILY,3,composeV3,qualityV3,stageSection);
   G.registerFamilyComposer(FAMILY,4,composeV4,qualityV4,stageSection);
   G.registerFamilyComposer(FAMILY,5,composeV5,qualityV5,stageSection);
   G.registerFamilyComposer(FAMILY,6,composeV6,qualityV6,stageSection);
+  G.registerFamilyComposer(FAMILY,7,composeV7,qualityV7,directionalStage);
 })(typeof window==='undefined'?globalThis:window);

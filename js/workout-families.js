@@ -40,13 +40,30 @@
     if (!style) fail('unsupported-family-style', 'Internal style is not supported by this workout family.');
     return style;
   }
+  function validateEmphasis(definition, emphasis) {
+    if (emphasis != null && (typeof emphasis !== 'string' || emphasis !== definition.requiredEmphasis))
+      fail('unsupported-family-emphasis', 'This workout family version does not support the requested emphasis.');
+    if (emphasis == null && definition.requiredEmphasis)
+      fail('family-emphasis-required', 'This workout family version requires an explicit emphasis.');
+  }
+  const EXCLUSION_LIMIT = 32;
+  function validateExerciseExclusions(ids, catalogue) {
+    if (ids === undefined) return;
+    if (!Array.isArray(ids) || ids.length > EXCLUSION_LIMIT || new Set(ids).size !== ids.length
+      || Array.from(ids).some(id => !identifier(id) || !catalogue || !own(catalogue, id)))
+      fail('invalid-family-exclusions', 'Choose at most '+EXCLUSION_LIMIT+' distinct, known exercise IDs to exclude.');
+  }
   function resolveRequest(options = {}) {
     if (!options || typeof options !== 'object' || Array.isArray(options))
       fail('invalid-family-request', 'Workout family request must be an options object.');
     // No validation, normalisation, random draws or mutation of legacy options here.
-    if (options.workoutFamilyId == null) return null;
+    if (options.workoutFamilyId == null) {
+      if (options.emphasis != null) fail('invalid-family-request', 'An emphasis requires an explicit workout family.');
+      return null;
+    }
     const definition = getDefinition(options.workoutFamilyId,
       options.workoutFamilyVersion === undefined ? 1 : options.workoutFamilyVersion);
+    validateEmphasis(definition, options.emphasis);
     if (options.familyStyleId != null)
       fail('invalid-family-request', 'Internal style is selected automatically after family composition.');
     // A disabled Body Focus cannot override family identity, even if stale/invalid.
@@ -58,7 +75,7 @@
     }
     // Legacy focus/workoutStyle preferences stay with their owner, never family policy.
     return Object.freeze({workoutFamilyId: definition.id, workoutFamilyVersion: definition.version,
-      bodyFocus, familyStyleId: null});
+      bodyFocus, familyStyleId: null, ...(options.emphasis == null ? {} : {emphasis: options.emphasis})});
   }
   function resolveStyle(request, feasibleStyleIds) {
     const selection = resolveRequest(request);
@@ -116,19 +133,21 @@
   }
   function getMembership(context, exerciseId) {
     if (!context || typeof context !== 'object' || Array.isArray(context)
-      || Object.keys(context).some(field => !['workoutFamilyId', 'workoutFamilyVersion', 'role', 'difficulty', 'excludedImpact', 'bodyPositions', 'movementRoom'].includes(field))
+      || Object.keys(context).some(field => !['workoutFamilyId', 'workoutFamilyVersion', 'role', 'difficulty', 'excludedImpact', 'bodyPositions', 'movementRoom', 'excludedExerciseIds', 'technicalPowerConfirmed'].includes(field))
       || !identifier(context.role)
       || context.difficulty !== undefined && !['easy', 'normal', 'hard'].includes(context.difficulty)
       || context.excludedImpact !== undefined && (!Array.isArray(context.excludedImpact) || context.excludedImpact.some(impact => !['low', 'medium', 'high'].includes(impact)))
       || context.bodyPositions !== undefined && (!Array.isArray(context.bodyPositions) || !context.bodyPositions.length || context.bodyPositions.some(position => !['standing', 'floor', 'supported', 'hanging', 'mixed'].includes(position)))
-      || context.movementRoom !== undefined && typeof context.movementRoom !== 'boolean')
+      || context.movementRoom !== undefined && typeof context.movementRoom !== 'boolean'
+      || context.technicalPowerConfirmed !== undefined && typeof context.technicalPowerConfirmed !== 'boolean')
       fail('invalid-family-context', 'Invalid family exercise context.');
     const definition = getDefinition(context.workoutFamilyId, context.workoutFamilyVersion === undefined ? 1 : context.workoutFamilyVersion);
+    validateExerciseExclusions(context.excludedExerciseIds, root.GarageFitData.exercises);
     const policy = membershipPolicies.get(membershipKey(definition));
     if (!policy) fail('family-membership-unavailable', 'No reviewed membership policy is registered for this family version.');
     return policy.entries.find(entry => entry.exerciseId === exerciseId && entry.role === context.role) || null;
   }
   root.GarageFitWorkoutFamilies = Object.freeze({FamilyContractError,
     FAMILY_IDS: Object.freeze(Object.keys(definitions)), getDefinition, getDescription, currentVersion, getStyle, resolveRequest, resolveStyle,
-    registerMembershipPolicy, getMembership});
+    registerMembershipPolicy, getMembership, validateEmphasis, validateExerciseExclusions});
 })(typeof window !== 'undefined' ? window : globalThis);

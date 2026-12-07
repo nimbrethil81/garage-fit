@@ -70,6 +70,9 @@
   versions['athletic-movement'][5] = revision(versions['athletic-movement'][1], 5, 5, 3);
   versions['athletic-movement'][6] = revision(versions['athletic-movement'][1], 6, 6, 4);
   versions['athletic-movement'][6].styles = [style('movement-circuit', 'Movement Circuit'), style('agility-balance', 'Agility & Balance'), style('athletic-conditioning', 'Athletic Conditioning')];
+  versions['athletic-movement'][7] = {...revision(versions['athletic-movement'][1], 7, 7, 5),
+    requiredEmphasis: 'directional-power', technicalPowerExerciseId: 'kettlebell-swing', playsRampup: true,
+    styles: [style('directional-foundations', 'Directional Foundations'), style('loaded-power', 'Loaded Power')]};
   // Strength & Control v2 (#261) keeps v1's styles, structure and feasibility and lets paired sets and controlled
   // circuits of 30+ minutes draw the Generator's bounded supporting route. v1 stays composable and validatable.
   versions['strength-control'][2] = revision(versions['strength-control'][1], 2, 2);
@@ -88,7 +91,8 @@
   // Cardio & Conditioning v2 (#402) keeps v1's identity, styles and feasibility and publishes difficulty-specific
   // eligibility, work/rest patterns, recovery, whole-Main quality floors and same-block variant rules. v1 stays immutable.
   versions['cardio-conditioning'][2] = revision(versions['cardio-conditioning'][1], 2, 2);
-  // The version every new workout is composed with, standalone or Coach. Explicit requests and
+  // Default for new standalone and Coach workouts. Athletic v7 requires an explicit emphasis.
+  // Explicit requests and
   // stored records keep the version they name; `getDefinition`'s default remains version 1.
   const current = Object.fromEntries(definitions.map(item => [item.id, 1]));
   current['athletic-movement'] = 6;

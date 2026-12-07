@@ -168,6 +168,12 @@
   });
   const tennisAthleticV6 = {...JSON.parse(JSON.stringify(tennisAthletic)), version: 10,
     movementFamilyPolicy: {workoutFamilyId: 'athletic-movement', workoutFamilyVersion: 6}};
+  const tennisDirectionalPower = {...JSON.parse(JSON.stringify(tennisAthleticV6)), version: 11,
+    movementFamilyPolicy: {roles: {
+      'movement-conditioning': {...tennisAthleticV6.movementFamilyPolicy},
+      'movement-power': {workoutFamilyId: 'athletic-movement', workoutFamilyVersion: 7, emphasis: 'directional-power'},
+      'conditioning-resilience': {...tennisAthleticV6.movementFamilyPolicy}
+    }}};
   // #190 approved General Fitness Decisions 1–8: open-ended and anchor-free. Each session
   // chooses an intended workout family from rolling performed training effects across
   // GarageFit sources (strength and conditioning foundations first), adapts to recent
@@ -229,5 +235,5 @@
     fitnessFamily('resistance-endurance', {strength: 0.75, conditioning: 0.25}, true, true));
   function freeze(value) { Object.values(value).forEach(item => { if (item && typeof item === 'object') freeze(item); }); return Object.freeze(value); }
   root.GarageFitData = root.GarageFitData || {};
-  root.GarageFitData.programmes = freeze({'general-fitness': {1: generalFitness, 2: generalFitnessBenchmarks, 3: generalFitnessV3}, 'general-strength-4w': {1: strength, 2: strengthRings}, 'build-arms': {1: arms}, 'tennis-conditioning': {1: tennis, 2: tennisContext, 3: tennisDevelopment, 4: tennisEvents, 5: tennisPilot, 6: tennisMovement, 7: tennisRings, 8: tennisMovementDrills, 9: tennisAthletic, 10: tennisAthleticV6}});
+  root.GarageFitData.programmes = freeze({'general-fitness': {1: generalFitness, 2: generalFitnessBenchmarks, 3: generalFitnessV3}, 'general-strength-4w': {1: strength, 2: strengthRings}, 'build-arms': {1: arms}, 'tennis-conditioning': {1: tennis, 2: tennisContext, 3: tennisDevelopment, 4: tennisEvents, 5: tennisPilot, 6: tennisMovement, 7: tennisRings, 8: tennisMovementDrills, 9: tennisAthletic, 10: tennisAthleticV6, 11: tennisDirectionalPower}});
 })(typeof window !== 'undefined' ? window : globalThis);
