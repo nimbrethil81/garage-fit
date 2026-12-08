@@ -14,7 +14,10 @@ const ids = [
   'ankle-circles','open-close-gates','step-jacks','forward-back-aerobic-steps',
   'standing-side-bends','body-twists','alternating-hamstring-curl-steps',
   'standing-thoracic-rotation-with-reach','standing-wall-slides','controlled-shoulder-rotations',
-  'walkout','pop-squat','lateral-lunge-high-jump','heisman','plyometric-lunge'
+  'walkout','pop-squat','lateral-lunge-high-jump','heisman','plyometric-lunge',
+  'standing-quads','supine-hamstring-stretch','bent-knee-calf-stretch','kneeling-hamstring',
+  'standing-calf-stretch','side-stretch','childs-pose','full-body-stretch','extended-puppy-pose',
+  'butterfly-stretch'
 ].sort();
 const base = path.join(__dirname, '..');
 const manifest = require('../docs/exercise-artwork/manifest.json');
