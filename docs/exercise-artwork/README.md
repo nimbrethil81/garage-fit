@@ -34,6 +34,12 @@ poses use a 1536 × 1024 landscape composition. The approved Drive manifest
 supplies the exact file hashes. Commercial rights for the illustrations and
 their roster remain unverified.
 
+The ten cool-down pairs in #447 use the exact owner-approved PNG masters and
+lossless WebPs generated in ChatGPT from the supplied canonical roster and approved
+style reference. Nine pairs are 1122 × 1402. Full body stretch retains its
+2172 × 724 landscape composition. The production manifest supplies the exact
+file hashes. Public distribution permission and commercial rights remain unverified.
+
 Keep runtime WebPs at or below 1,000,000 bytes and PNG masters at or below
 2,000,000 bytes. New lossless WebPs preserve the master alpha and RGB wherever
 alpha is nonzero. Display each image at its native aspect ratio on the dark

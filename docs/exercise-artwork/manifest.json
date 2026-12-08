@@ -380,5 +380,145 @@
         1024
       ]
     }
+  },
+  "standing-quads": {
+    "png": {
+      "path": "docs/exercise-artwork/references/standing-quads.png",
+      "sha256": "b4f2df638702bd4c8013e18d734fe36b3f57e4b036811846d3f0a48d1030fd20"
+    },
+    "webp": {
+      "path": "assets/exercises/standing-quads.webp",
+      "sha256": "b226cf073f09f304ca77c5131e331ae18094e2ac73fe53d2e935b0a8707ae316",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "supine-hamstring-stretch": {
+    "png": {
+      "path": "docs/exercise-artwork/references/supine-hamstring-stretch.png",
+      "sha256": "97297040c5a3fe396beb93a2f61d931f440760e40b8bf91e13ec5619c4ffeb88"
+    },
+    "webp": {
+      "path": "assets/exercises/supine-hamstring-stretch.webp",
+      "sha256": "f1b1cc753f30fe243d53c88a37e76ba3848aec70ba1e354e4dc9dc38caa66692",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "bent-knee-calf-stretch": {
+    "png": {
+      "path": "docs/exercise-artwork/references/bent-knee-calf-stretch.png",
+      "sha256": "9a5a2bbcd2b9ac50b6490a07ec45c2612fc12da1a1f4405cd906bf64091a1f74"
+    },
+    "webp": {
+      "path": "assets/exercises/bent-knee-calf-stretch.webp",
+      "sha256": "40f0bd2da6669d8fb83f94e7e113eb9f6a8c3cfb94706ceeab04df8555f5606f",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "kneeling-hamstring": {
+    "png": {
+      "path": "docs/exercise-artwork/references/kneeling-hamstring.png",
+      "sha256": "9ea8e668bbad799f616eaf4421e627b8367e88a6c38676edf959f74dfaa706c1"
+    },
+    "webp": {
+      "path": "assets/exercises/kneeling-hamstring.webp",
+      "sha256": "95958d400887fecb02b870a57a8064f9b2955f9a758196ed6c616921b3090a3a",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "standing-calf-stretch": {
+    "png": {
+      "path": "docs/exercise-artwork/references/standing-calf-stretch.png",
+      "sha256": "a968a04cfaabb71c093cc30565c2b5a62bd9e54f6f43e6d4bb169242123a20d1"
+    },
+    "webp": {
+      "path": "assets/exercises/standing-calf-stretch.webp",
+      "sha256": "3aab718736dcab225a093a6bca1de546631ef7f8a15d95f8588104cf58ede371",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "side-stretch": {
+    "png": {
+      "path": "docs/exercise-artwork/references/side-stretch.png",
+      "sha256": "395e4b76a18b95f724ef380aac4f7a8a69436ab0ee1b1348105dfc73093334d0"
+    },
+    "webp": {
+      "path": "assets/exercises/side-stretch.webp",
+      "sha256": "4371269f928bd832eed7ca86032a1c39f7871006ca4773d1211ac91940d6b58c",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "childs-pose": {
+    "png": {
+      "path": "docs/exercise-artwork/references/childs-pose.png",
+      "sha256": "bc92a8dddfc904d87e1acd89adf63c06d71c041e7345421f3710bcaea35b5d4e"
+    },
+    "webp": {
+      "path": "assets/exercises/childs-pose.webp",
+      "sha256": "c01bd18508fa07e0e27ebcc6ecef5f4ad651c6bdff8fd603d5490008f9a1f708",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "full-body-stretch": {
+    "png": {
+      "path": "docs/exercise-artwork/references/full-body-stretch.png",
+      "sha256": "c2dfc27da26f530fcb373527b08e6398322d0483b13da14b4e4dc9b21bd99299"
+    },
+    "webp": {
+      "path": "assets/exercises/full-body-stretch.webp",
+      "sha256": "594c5a4a8848677df1813622be95d9d6859be30b934402cb3811fc01888c23db",
+      "dimensions": [
+        2172,
+        724
+      ]
+    }
+  },
+  "extended-puppy-pose": {
+    "png": {
+      "path": "docs/exercise-artwork/references/extended-puppy-pose.png",
+      "sha256": "17ae92d45d645ce5d57c53894cca3ca2b6e75bcf86f451b65bc23616d0b14069"
+    },
+    "webp": {
+      "path": "assets/exercises/extended-puppy-pose.webp",
+      "sha256": "3944c86927bec4a7bb7d32fd5011ea47ecb54860a82a0c6ffdfbe24d488922c5",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
+  },
+  "butterfly-stretch": {
+    "png": {
+      "path": "docs/exercise-artwork/references/butterfly-stretch.png",
+      "sha256": "6d349a8cb4fa2c2cbb0f18b889c0342e406f92d7e614aae56e0e6e88bc443228"
+    },
+    "webp": {
+      "path": "assets/exercises/butterfly-stretch.webp",
+      "sha256": "6d88dc3b4942a27204a972617c7bba732bff88af54662c832a89f85a31e7b67d",
+      "dimensions": [
+        1122,
+        1402
+      ]
+    }
   }
 }
