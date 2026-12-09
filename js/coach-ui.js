@@ -1287,9 +1287,13 @@
         const status=text('p','coach-preview-status',reason);
         status.setAttribute('role','status'); header.append(status);
       } else if (identity) header.append(text('p','equipment-note coach-preview-purpose',root.GarageFitWorkoutFamilies.getDescription(workout.workoutFamilyId)));
-      const kit = text('p','equipment-note','');
-      const preparation = preparationPreview?.(kit,buildTimeline(workout).find(phase => phase.kind === 'exercise')?.exercise,preview.today.equipment);
+      const kit = text('p','equipment-note',''), timeline=buildTimeline(workout);
+      const preparation = preparationPreview?.(kit,timeline.find(phase => phase.kind === 'exercise')?.exercise,preview.today.equipment);
       if (kit.textContent) header.append(kit);
+      // #449: Before you start, from the plan's own played exercises after every adjustment or swap.
+      const setup=text('p','equipment-note workout-setup-preview hidden','');
+      setup.setAttribute('role','status');
+      if (ui.setupNotice(setup,ui.timelineExercises(timeline)).length) header.append(setup);
       wrap.append(header);
       messages.status.forEach(message => { const node=text('p','coach-preview-status',message); node.setAttribute('role','status'); wrap.append(node); });
       messages.notices.forEach(message => wrap.append(text('p','coach-preview-notice',message)));

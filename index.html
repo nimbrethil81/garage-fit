@@ -118,6 +118,7 @@ layout: null
   .generator-options{margin:0 0 14px}.generator-options summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;color:var(--text-muted);font-size:13px;font-weight:850}.generator-options summary::-webkit-details-marker{display:none}.generator-options summary:focus-visible{outline:3px solid var(--rest);outline-offset:3px;border-radius:10px}.generator-options summary::after{content:'+';margin-left:auto;width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--text-muted);font-size:16px}.generator-options[open] summary::after{content:'−'}.generator-options-value{color:var(--work-light)}.generator-options .generator-card{margin:6px 0 0}.body-focus-row{grid-template-columns:repeat(4,1fr)}.difficulty-row{grid-template-columns:repeat(3,1fr)}
   .generator-equipment{width:100%;border:1px solid var(--surface-2);background:transparent;color:var(--text);border-radius:15px;padding:15px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;margin-bottom:14px}.generator-equipment span{display:flex;flex-direction:column;gap:3px;font-size:14px;font-weight:850}.generator-equipment small{color:var(--text-muted);font-size:11px;font-weight:650}.generator-equipment .icon{color:var(--rest)}
   .generator-primary{width:100%;border:0;background:var(--work);color:#101416;border-radius:15px;padding:18px;font-weight:950;text-transform:uppercase;letter-spacing:.04em;font-size:15px}
+  .equipment-note.workout-setup-preview{padding:10px 12px;margin:8px 0 14px;border:1px solid var(--rest);border-radius:10px;background:var(--surface);color:var(--text);font-size:13px}.workout-setup-preview strong{display:block;margin-bottom:2px}
   .equipment-list{display:grid;grid-template-columns:1fr 1fr;gap:10px}.equipment-item{border:1px solid var(--surface-2);background:transparent;color:var(--text);border-radius:14px;min-height:66px;padding:13px;text-align:left;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px}.equipment-item::after{content:'+';width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--text-muted)}.equipment-item.selected{border-color:var(--rest);background:rgba(79,138,131,.14)}.equipment-item.selected::after{content:'✓';background:var(--rest);color:var(--ink)}.equipment-note{color:var(--text-muted);font-size:12px;line-height:1.45;margin:17px 0}.equipment-done{margin-top:auto;min-height:54px}
   /* The shell extends beneath the home indicator; keep this scrollable screen and its action inside it. */
   #equipment{margin-bottom:env(safe-area-inset-bottom);padding-bottom:calc(14px + env(safe-area-inset-bottom))}#equipment>*{flex-shrink:0}
@@ -405,6 +406,7 @@ layout: null
     <p class="equipment-note hidden" id="previewFamilyPurpose"></p>
     <p class="equipment-note hidden" id="previewFamilyAlternative"></p>
     <p class="equipment-note hidden" id="generatorEquipmentPreview"></p>
+    <p class="equipment-note workout-setup-preview hidden" id="generatorSetupNotice" role="status"></p>
     <div class="preview-rounds" id="previewRounds">3 rounds</div>
     <ol class="preview-list" id="previewList"></ol>
     <div class="preview-timing"><div class="preview-time-card"><strong id="previewWarmup">3 min</strong>Warm-up</div><div class="preview-time-card"><strong id="previewCooldown">2 min</strong>Cool-down</div></div>
@@ -1619,8 +1621,11 @@ function generatorEquipment(workout) {
     ? preparedGeneratorEquipment.owned : state.ownedEquipment);
 }
 function renderGeneratorEquipmentPreview(workout) {
+  const timeline = buildGeneratedTimeline(workout);
   const preparation = preparationPreview(document.getElementById('generatorEquipmentPreview'),
-    buildGeneratedTimeline(workout).find(phase => phase.kind === 'exercise')?.exercise, generatorEquipment(workout));
+    timeline.find(phase => phase.kind === 'exercise')?.exercise, generatorEquipment(workout));
+  // #449: recomputed from the exercises this plan will actually play, on every render.
+  GarageFitWorkoutPreview.setupNotice(document.getElementById('generatorSetupNotice'), GarageFitWorkoutPreview.timelineExercises(timeline));
   generatorPreviewEquipment = {workout,preparation};
 }
 function generatedRecoveryAnnouncement(phase) {

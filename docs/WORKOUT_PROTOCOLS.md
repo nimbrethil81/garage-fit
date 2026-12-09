@@ -548,3 +548,17 @@ A required phase is never dropped or replaced by harder work. When no eligible m
 finds no compliant plan it uses `reason: 'search-limit'`. Both carry the policy, the remaining
 issues and `adjustments` that were each verified to build (duration or Normal difficulty), and the
 Generator shows them as plain choices.
+
+## Before you start (#449)
+
+`GarageFitEquipmentCues.HOUSEHOLD_SETUP` (version 1) is a reviewed, explicit mapping from exact
+exercise ids to household setup: a braced chair, a chair, wall space, a wall or fixed counter, a
+support to hold, and room to move (every Athletic membership `requiresMovementRoom` drill is
+included). It is never inferred from inventory tags, body position or names, and it makes no
+suitability claim; optional supports ("using a support if needed") are not listed.
+`householdSetup(exercises)` returns its sentences in a fixed order, and
+`GarageFitWorkoutPreview.setupNotice(element, exercises)` fills a caller-owned `role="status"`
+element, hiding it when nothing applies, without moving focus. Generator, Coach and standalone
+detail previews pass the exercises the plan actually plays and render it again after every swap,
+regeneration, duration change or Coach adjustment. Owned equipment and spoken equipment
+preparation keep their own contracts. Desk Break starts from its card and has no preview.

@@ -138,5 +138,39 @@
     return {update, complete: offer => offer.groups.forEach(group => spoken.add(keyOf(group)))};
   }
 
-  root.GarageFitEquipmentCues = {createResolver, createSession, spokenText, speechSeconds};
+  // #449 DEC2: reviewed household setup for the Before you start notice. Exact exercise ids,
+  // each checked against its instruction (or, for room, a published membership
+  // `requiresMovementRoom` flag). Never inferred from inventory tags, body position or names,
+  // and never a suitability claim. Optional supports ("using a support if needed") are not listed.
+  // Owned equipment and the spoken preparation cues above keep their own contract.
+  const HOUSEHOLD_SETUP = Object.freeze({
+    version: 1,
+    bracedChair: Object.freeze(['chair-triceps-dips', 'chair-step-ups']),
+    chair: Object.freeze(['seated-knee-extensions', 'ankle-alphabet', 'seated-spinal-rotation-stretch']),
+    wall: Object.freeze(['wall-sit', 'wall-angel', 'wall-push-up', 'wall-push-up-plus', 'standing-wall-slides',
+      'wall-ankle-dorsiflexion-rocks', 'standing-calf-stretch', 'bent-knee-calf-stretch', 'dumbbell-single-leg-calf-raise']),
+    wallOrCounter: Object.freeze(['standing-lat-stretch']),
+    holdSupport: Object.freeze(['ankle-circles', 'leg-swings-forward-back', 'leg-swings-side', 'standing-quads', 'standing-hip-rotations']),
+    movementRoom: Object.freeze(['walking-lunge', 'bear-crawl', 'lateral-shuffle', 'skater-jumps', 'grapevine-cross-steps',
+      'lateral-shuffle-and-stop', 'forward-back-acceleration-and-stop', 'forward-hop-and-stick', 'lateral-bound-and-stick',
+      'drop-step-and-recover', 'crossover-step-and-recover', 'step-out-and-brake', 'heisman', 'banded-lateral-walk',
+      'dumbbell-farmer-carry', 'dumbbell-suitcase-carry'])
+  });
+  // Concise sentences for the resolved occurrences, in a fixed order; empty when nothing matches.
+  // A braced chair covers a plain chair, and a wall covers "wall or counter".
+  function householdSetup(exercises) {
+    const ids = new Set((exercises || []).map(exercise => exercise && (exercise.id || exercise)));
+    const uses = key => HOUSEHOLD_SETUP[key].some(id => ids.has(id));
+    const braced = uses('bracedChair'), wall = uses('wall');
+    return [
+      braced ? (wall ? 'Secure a sturdy chair against a wall, with clear space beside it.' : 'Secure a sturdy chair against a wall.')
+        : uses('chair') ? 'Have a stable chair ready.' : '',
+      wall && !braced ? 'Leave clear space by a wall.' : '',
+      !wall && !braced && uses('wallOrCounter') ? 'Find a stable wall or fixed counter.' : '',
+      uses('holdSupport') ? 'Have something sturdy to hold for balance.' : '',
+      uses('movementRoom') ? 'Clear room to move.' : ''
+    ].filter(Boolean);
+  }
+
+  root.GarageFitEquipmentCues = {createResolver, createSession, spokenText, speechSeconds, HOUSEHOLD_SETUP, householdSetup};
 })(typeof window === 'undefined' ? globalThis : window);
