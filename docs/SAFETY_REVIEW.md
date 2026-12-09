@@ -12,7 +12,14 @@ Use Node 22+ from the repository root, preferably a clean committed checkout:
 ```sh
 node scripts/safety-review/export.js export /tmp/garagefit-review-baseline
 node scripts/safety-review/export.js verify /tmp/garagefit-review-baseline
+node scripts/safety-review/export.js export /tmp/garagefit-review-current --manifest current
+node scripts/safety-review/export.js replay /tmp/garagefit-review-current /tmp/garagefit-review-current-replay
 ```
+
+`--manifest` chooses `historical` (the default schema 1 baseline below), `current` or
+`mixed-easy-slice` (both schema 2, below). `replay ORIGINAL NEW` verifies an archive, exports its
+own inputs.json through the maintained path into a fresh directory and reports whether every case
+is identical except provenance; any differing case IDs give a nonzero exit status.
 
 Use a fresh directory outside the repository. Keep the entire directory private.
 It contains inputs.json, packet.json, review.md, findings.json and checksums.json.
@@ -26,15 +33,17 @@ git checkout SOURCE_SHA
 node scripts/safety-review/export.js export /tmp/garagefit-review-replay /tmp/garagefit-review-baseline/inputs.json
 ```
 
-Compare packet.json and inputs.json byte for byte. A dirty development packet must
+Compare packet.json and inputs.json byte for byte (or use `replay`). A dirty development packet must
 be regenerated from its final clean commit before serving as a durable baseline.
 Production workout IDs are clock-pinned; use case/session/occurrence IDs in findings,
 not those workout IDs. Versions are preserved in resolved workout/policy records;
-source hashes identify unversioned generator implementation. Schema version 1 is
-shared by inputs, packet, findings and checksum documents. Unknown schema versions
-are rejected. At most 64 cases and eight sessions per Coach sequence are allowed.
-Failed cases produce nonzero export exit status; infeasible cases retain reasons.
-Inspect both: infeasibility is not a successful safety review.
+source hashes identify unversioned generator implementation. Inputs and packets use
+schema 1 (historical) or 2 (current); findings and checksum documents stay schema 1.
+`verify` accepts both, rejects other versions and requires the packet to carry exactly its
+inputs. At most 64 cases and eight sessions per Coach sequence are allowed. Failed cases
+produce nonzero export exit status, as does a schema 2 case whose `expectedOutcome`
+differs; infeasible cases retain reasons and verified alternatives. Inspect both:
+infeasibility is not a successful safety review.
 
 The baseline has 18 family cases (six current families, baseline, demanding and
 restricted standing/low-impact/small-space configurations), three legacy Generator
@@ -45,6 +54,43 @@ coverage; rotate additional seeds/equipment/durations/constraints as explicitly
 labelled additional manifests. Coverage is representative, not exhaustive: Tennis,
 all fixed workouts, every protocol/load configuration and long-term progression are
 not fully covered. Sampling frequency/reachability never establishes safety.
+
+The schema 1 baseline is the stable historical control (fixed 300/Cindy and the earlier
+Coach pins included); archives made with it replay unchanged.
+
+### Current manifest (schema 2, #449)
+
+`current` covers today's public entry points through their production seams:
+
+- **Generator screen** (`generator-screen`): the shipped `generateWorkout` with first-use
+  defaults; matched Easy/Normal/Hard at reviewed seeds 7 and 105 (bodyweight Mixed) and 1013
+  (30-minute Strength with dumbbells and bench); short, long, Cardio, upper-body, explicit synthetic history and swap cases; Easy and
+  Normal for a policy family. It records the request the screen actually sent, the Before you
+  start notice it rendered (after each swap too) and any error copy shown.
+- **Direct generator** (`generator`): a restricted family request (true infeasibility, with its
+  verified alternatives) and an unknown policy version (a negative control that must fail).
+- **Standalone** (`standalone`): all six public starts (7-minute Bodyweight Circuit, Ab Blast,
+  300-Rep Challenge, Low Impact at 20 and 10 minutes, Post Run Stretch, Desk Break) opened and
+  started through the Workouts UI. It records the detail and notice shown and the sequence the
+  player received: 300's generated targets with user-led rests, and Low Impact and Post Run
+  sides and transitions. Nothing is performed.
+- **Coach** (`coach-steps`): the current General Fitness v3, General Strength v2, Build Arms v1
+  and Tennis Conditioning v11 from first use, with history, Easy today, Tennis readiness,
+  rest/no-plan and no-kit infeasibility. Each step names its execution explicitly:
+  `planned-only`, `missed`, `status-only` (completion with no quantities), `timed-actual` (an
+  explicit elapsed time for timed Main work), `confirmed-load` and `unknown-load` (explicit reps,
+  with or without load, for anchors only) and `partial` (explicit count of completed occurrences
+  plus a note, then exit). A step records `evidenceKind`; where the plan cannot carry the
+  requested actual (no timed work, no anchor) it is reported as status-only with a note, never
+  invented. Planned quantities are never copied into actuals.
+
+Synthetic timestamps follow `clockModel` (plan-derived): each step starts at the manifest clock
+plus its day offset, each record is stamped at the planned timeline seconds through that
+occurrence (adjusted by explicit timed actuals) and the finish at the resulting duration.
+`mixed-easy-slice` keeps the 32 reviewed Mixed Easy seeds available whenever calibration changes:
+each seed as the Generator now requests it (policy) and as an unmarked legacy request.
+
+### Coach in the historical manifest
 
 Coach uses the real controller, store, engine and tracker in fresh in-memory storage.
 Each sequence starts a fresh programme and advances three days between sessions,
