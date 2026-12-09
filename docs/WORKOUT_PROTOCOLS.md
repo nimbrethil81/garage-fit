@@ -504,3 +504,47 @@ exercise phases, so adjusting equipment cannot earn performed-work credit.
 [First-use equipment preparation](PLAYER_VIEWPORT.md#equipment-preparation) is
 presentation over the resolved play order. It does not add setup transitions
 or alter protocol budgets.
+
+## Standalone Easy construction policy (#449)
+
+`GarageFitGenerator.CONSTRUCTION_POLICIES['standalone-easy'][1]` is an explicit, versioned
+rule set for **new standalone Easy Generator plans**. The Generator screen requests it by id
+(`options.constructionPolicy`) only when Easy is selected. Generation applies it to an Easy plan
+from the ordinary route or from a family listed in `policy.families` at that exact version
+(the families that use the generic preparation and shared picker), and stamps the plan
+`constructionPolicy: {id, version}`. Normal/Hard, Coach Session Prescriptions (including Easy
+today), Athletic Movement, Mobility and every unmarked plan ignore the request and keep their
+released rules byte for byte. Validation, swaps and preparation swaps follow the stamp alone:
+an unmarked plan never acquires the policy through an edit, and a plan with an unknown or
+retired stamp is never edited (`validateConstructionPolicy` reports `policy:unknown`). An unknown
+requested id or version throws `invalid-construction-policy`; it is never silently ignored.
+
+The executable rules (`validateConstructionPolicy`):
+
+- Warm-up, Ramp-up, Main and Cool-down are all present. Warm-up eligibility and specialist
+  phases are unchanged.
+- No `high` rated impact in Main or the generic Ramp-up.
+- Moving between the floor and an off-floor position needs **10 seconds** of guaranteed
+  changeover. Rests, interval/complex/paired changes and the player's fixed section
+  (`SECTION_TRANSITION_SECONDS`, 3 s) and block transitions count; an EMOM minute's remainder
+  depends on the person's pace and setup allowances are equipment time, so neither counts. The
+  ordinary route is checked from the last Warm-up movement through every Main block. For a
+  family, the rule covers its generic preparation and the handoff into Main. Main-internal
+  ordering stays family-owned and is only softly steered (a disclosed limitation).
+
+Soft-mandatory preferences (applied whenever a compliant choice exists, never by exercise or seed
+exceptions): ordinary Main uses Easy rest floors (20 s between exercises, 45 s between rounds),
+15 s paired changes and the 30/30 or 30/20 interval patterns; selection avoids putting two
+demanding movements that load the same region back to back (`easyDemanding`, `loadedRegions`
+from intrinsic patterns/body focus); the Ramp-up does not repeat a first-block movement or use
+fatiguing preparation (`prepFatigue` 3+) for a region that block loads, uses a 10 s change when its
+own sequence changes level, and adds a bridging movement when one would otherwise leave a
+floor/standing jump into Main. Values are trial calibration for supervised novice validation,
+not physiological claims.
+
+A required phase is never dropped or replaced by harder work. When no eligible movement exists
+(for example every remaining Ramp-up movement is high impact) generation throws
+`easy-construction-not-feasible` with `reason: 'catalogue-infeasible'`; when the bounded search
+finds no compliant plan it uses `reason: 'search-limit'`. Both carry the policy, the remaining
+issues and `adjustments` that were each verified to build (duration or Normal difficulty), and the
+Generator shows them as plain choices.

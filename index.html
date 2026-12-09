@@ -1179,14 +1179,27 @@ function cardioFailureMessage(error){
   return reason
     +(adjustments.length?' Try '+(adjustments.length>1?adjustments.slice(0,-1).join(', ')+' or '+adjustments.at(-1):adjustments[0])+'.':'');
 }
+// #449: an Easy plan that cannot meet the Easy construction rules is never shown as Easy or made harder.
+// Only adjustments the Generator proved with a whole workout are suggested; Normal stays the person's own choice.
+function easyFailureMessage(error){
+  const adjustments=error.adjustments||[],durations=adjustments.filter(item=>item.code==='change-duration').map(item=>item.value+' minutes');
+  const reason=error.reason==='catalogue-infeasible'
+    ?"The exercises available with your equipment can't build every part of an Easy workout."
+    :"We couldn't put together an Easy workout with these settings.";
+  return [reason,durations.length?'Try '+durations.join(' or ')+'.':'',
+    adjustments.some(item=>item.code==='change-difficulty'&&item.value==='normal')?'Normal difficulty is available if it suits you.':''].filter(Boolean).join(' ');
+}
 function showGeneratorError(text){const message=document.getElementById('generatorFamilyError');message.textContent=text;message.classList.remove('hidden');showScreen('generator');message.focus()}
 function generateWorkout(){
   clearGeneratorFamilyError();
   const options={catalogue:CATALOGUE,duration:generatorState.duration,focus:generatorState.focus,bodyFocus:generatorState.bodyFocus,difficulty:generatorState.difficulty,equipment:state.ownedEquipment,history:getGeneratedHistory(),recentProtocols:generatorRecentProtocols,recentFamilySessions:generatorRecentFamilySessions};
   // New standalone workouts use the family's current published composition (e.g. Athletic Movement v4, Mobility v2).
   if(generatorState.workoutFamilyId){options.workoutFamilyId=generatorState.workoutFamilyId;options.workoutFamilyVersion=GarageFitWorkoutFamilies.currentVersion(generatorState.workoutFamilyId)}
+  // New standalone Easy plans are built and edited under the explicit Easy construction policy (#449).
+  if(generatorState.difficulty==='easy')options.constructionPolicy=GarageFitGenerator.STANDALONE_EASY_POLICY.id;
   try{generatorState.workout=GarageFitGenerator.generate(options)}catch(error){
     if(!generatorState.workoutFamilyId&&error.code==='cardio-intensity-not-feasible')return showGeneratorError(cardioFailureMessage(error));
+    if(!generatorState.workoutFamilyId&&error.code==='easy-construction-not-feasible')return showGeneratorError(easyFailureMessage(error));
     if(!generatorState.workoutFamilyId||error.code!=='family-not-feasible')throw error;
     return showGeneratorError(familyFailureMessage(error));
   }
