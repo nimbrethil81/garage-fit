@@ -42,8 +42,10 @@ schema 1 (historical) or 2 (current); findings and checksum documents stay schem
 `verify` accepts both, rejects other versions and requires the packet to carry exactly its
 inputs. At most 64 cases and eight sessions per Coach sequence are allowed. Failed cases
 produce nonzero export exit status, as does a schema 2 case whose `expectedOutcome`
-differs; infeasible cases retain reasons and verified alternatives. Inspect both:
-infeasibility is not a successful safety review.
+differs; infeasible cases retain reasons and verified alternatives. Schema 2 outcomes are `generated`,
+`infeasible` (the catalogue cannot meet the request), `search-limit` (the bounded search found no
+plan; a different draw or a checked alternative may) and `failed` (an error that is not a
+reviewed infeasibility). Inspect all of them: infeasibility is not a successful safety review.
 
 The baseline has 18 family cases (six current families, baseline, demanding and
 restricted standing/low-impact/small-space configurations), three legacy Generator
@@ -67,6 +69,11 @@ Coach pins included); archives made with it replay unchanged.
   (30-minute Strength with dumbbells and bench); short, long, Cardio, upper-body, explicit synthetic history and swap cases; Easy and
   Normal for a policy family. It records the request the screen actually sent, the Before you
   start notice it rendered (after each swap too) and any error copy shown.
+  Two R2 cases use a named, reviewed restricted pool (`restrictedPool`, removed from the
+  screen's catalogue for that case only): `no-standing-rampup` reaches the Easy `search-limit`
+  path and chooses its first checked alternative (`chooseAlternative`), recording the offers
+  shown, that the chosen plan is exactly the offered one and that no further generation ran;
+  `no-rampup` shows that nothing incomplete is offered when no Ramp-up movement exists.
 - **Direct generator** (`generator`): a restricted family request (true infeasibility, with its
   verified alternatives) and an unknown policy version (a negative control that must fail).
 - **Standalone** (`standalone`): all six public starts (7-minute Bodyweight Circuit, Ab Blast,
@@ -79,14 +86,31 @@ Coach pins included); archives made with it replay unchanged.
   rest/no-plan and no-kit infeasibility. Each step names its execution explicitly:
   `planned-only`, `missed`, `status-only` (completion with no quantities), `timed-actual` (an
   explicit elapsed time for timed Main work), `confirmed-load` and `unknown-load` (explicit reps,
-  with or without load, for anchors only) and `partial` (explicit count of completed occurrences
-  plus a note, then exit). A step records `evidenceKind`; where the plan cannot carry the
+  with or without load, for anchors only), `partial` (explicit count of completed occurrences
+  plus a note, then exit) and `skipped` (explicit Main occurrence indexes recorded through the
+  tracker's skip, the rest completed). A step records `evidenceKind` and, once executed,
+  `occurrenceOutcomes`: each planned Main occurrence as the tracker holds it (completed, partial,
+  skipped, or `unrecorded`, which means unknown and is never read as done or skipped); where the plan cannot carry the
   requested actual (no timed work, no anchor) it is reported as status-only with a note, never
   invented. Planned quantities are never copied into actuals.
 
-Synthetic timestamps follow `clockModel` (plan-derived): each step starts at the manifest clock
-plus its day offset, each record is stamped at the planned timeline seconds through that
-occurrence (adjusted by explicit timed actuals) and the finish at the resulting duration.
+Every resolved plan carries `plannedSchedule`, derived from its resolved timeline: each
+occurrence's planned start, work, scheduled recovery and changeover after it. Timed work uses
+its seconds; rep work uses the estimate the generator resolved (a step's own estimate, or the
+exercise estimate scaled to the planned reps), and one estimate covers both sides of two-sided
+rep work. Rests are scheduled recovery; ready, section, block and setup transitions and the
+player's "Change over" phases are changeovers; an unknown phase kind stops the export. An EMOM
+minute occupies its whole window, the remainder after the work being scheduled recovery, and an
+AMRAP or density block occupies its cap. The schedule reports its difference from the shown
+estimate (the 3 s ready countdown, plus the 3 s section transitions outside Athletic plans).
+
+Synthetic timestamps follow `clockModel` (plan-derived, R2): each step starts at the manifest
+clock plus its day offset; each record is stamped at the planned end of its work (a skip at its
+planned start); a timed actual moves later records by its elapsed difference, except inside an
+EMOM minute, which keeps its window; a skip of untimed work moves later records earlier by its
+planned work; the finish is stamped at the resulting duration. Schema 2 archives exported at
+844f07e used the earlier clock model and will not replay identically; re-export them. Schema 1
+is unaffected.
 `mixed-easy-slice` keeps the 32 reviewed Mixed Easy seeds available whenever calibration changes:
 each seed as the Generator now requests it (policy) and as an unmarked legacy request.
 

@@ -52,7 +52,7 @@ test('the current manifest covers every public standalone start, all four curren
   assert.equal(programmes.length,4);
   for(const seed of [7,105])assert.deepEqual(['easy','normal','hard'].map(d=>ids.includes(`generator-mixed-${d}-seed-${seed}`)),[true,true,true]);
   const executions=new Set(current.cases.flatMap(c=>c.configuration.steps||[]).map(s=>s.execution));
-  assert.deepEqual([...executions].sort(),['confirmed-load','missed','partial','planned-only','status-only','timed-actual','unknown-load']);
+  assert.deepEqual([...executions].sort(),['confirmed-load','missed','partial','planned-only','skipped','status-only','timed-actual','unknown-load']);
   const slice=mixedEasySlice();
   assert.equal(slice.cases.length,64);assert.equal(new Set(slice.cases.map(c=>c.seed)).size,32);
   assert.ok(slice.cases.every(c=>c.id.includes('-policy-')===(c.configuration.constructionPolicy==='standalone-easy')));
@@ -122,4 +122,127 @@ test('schema 2 packets export, verify and replay exactly; inputs and packet must
     await assert.rejects(broken(c=>{delete c.steps[0].anchorSet.load;}),/Invalid replay/,'a confirmed load must be explicit');
     await assert.rejects(sample({...input,cases:[{...input.cases[1],configuration:{id:'cindy'}}]}),/Invalid replay/);
   }finally{fs.rmSync(parent,{recursive:true,force:true});}
+});
+
+// R2: evidence semantics stand on their own, independently of checksums and replay.
+const {plannedSchedule,outcomeOf,OUTCOMES,RESTRICTED_POOLS}=require('../scripts/safety-review/export');
+test('R2: planned time follows the resolved plan: one estimate per two-sided rep occurrence, EMOM and rest recovery, step estimates, caps',()=>{
+  const ex=(id,estimatedSeconds,prescription)=>({id,estimatedSeconds,prescription});
+  const squat=ex('split-squat',40,{type:'unilateral-reps',value:8}),climb=ex('step-up',30,{type:'reps',value:10});
+  const main=(blockIndex,protocol,extra)=>({kind:'exercise',section:'main',blockIndex,protocol,seconds:null,...extra});
+  const timeline=[
+    {kind:'ready',seconds:3},
+    {kind:'exercise',section:'warmup',occurrenceId:'warmup:e0',seconds:20,exercise:ex('march',20,{type:'timed',value:20})},
+    {kind:'transition',section:'main',seconds:3},
+    main(0,'rounds',{occurrenceId:'main:b0:r1:e0:right',side:'right',exercise:squat}),
+    main(0,'rounds',{occurrenceId:'main:b0:r1:e0:left',side:'left',exercise:squat}),
+    {kind:'round-rest',section:'main',blockIndex:0,seconds:30},
+    main(0,'rounds',{occurrenceId:'main:b0:r2:e0:right',side:'right',exercise:squat}),
+    main(0,'rounds',{occurrenceId:'main:b0:r2:e0:left',side:'left',exercise:squat}),
+    {kind:'block-transition',section:'main',blockIndex:0,seconds:3},
+    main(1,'pyramid',{occurrenceId:'main:b1:p1:e0',exercise:ex('push-up',40,{type:'reps',value:10}),plannedPrescription:{type:'reps',value:4},estimatedSeconds:16}),
+    {kind:'pyramid-rest',section:'main',blockIndex:1,seconds:60},
+    main(1,'pyramid',{occurrenceId:'main:b1:p2:e0',exercise:ex('push-up',40,{type:'reps',value:10}),plannedPrescription:{type:'reps',value:6},estimatedSeconds:24}),
+    {kind:'block-transition',section:'main',blockIndex:1,seconds:3},
+    main(2,'emom',{occurrenceId:'main:b2:m1:slot0:e0',seconds:30,exercise:ex('plank',30,{type:'timed',value:30}),minute:1,slotIndex:0,startsAtSeconds:0,endsAtSeconds:60}),
+    main(2,'emom',{occurrenceId:'main:b2:m2:slot1:e1',exercise:climb,plannedPrescription:{type:'reps',value:5},minute:2,slotIndex:1,startsAtSeconds:60,endsAtSeconds:120}),
+    {kind:'block-transition',section:'main',blockIndex:2,seconds:3},
+    main(3,'timed_intervals',{occurrenceId:'main:b3:c1:e0',seconds:30,exercise:ex('jog',30,{type:'timed',value:30})}),
+    {kind:'interval-rest',section:'main',blockIndex:3,seconds:15},
+    main(3,'timed_intervals',{occurrenceId:'main:b3:c1:e1',seconds:30,exercise:ex('skater',30,{type:'timed',value:30})}),
+    {kind:'block-transition',section:'main',blockIndex:3,seconds:3},
+    main(4,'amrap',{occurrenceId:'main:b4:a1:e0',exercise:ex('squat',20,{type:'reps',value:10})}),
+    main(4,'amrap',{occurrenceId:'main:b4:a1:e1',exercise:climb}),
+    {kind:'transition',section:'cooldown',seconds:3},
+    {kind:'exercise',section:'cooldown',occurrenceId:'cooldown:e0:right',side:'right',seconds:20,exercise:ex('quad-stretch',40,{type:'unilateral-timed',value:20})},
+    {kind:'exercise',section:'cooldown',occurrenceId:'cooldown:e0:left',side:'left',seconds:20,exercise:ex('quad-stretch',40,{type:'unilateral-timed',value:20})}];
+  const workout={estimatedSeconds:600,main:{blocks:[{},{},{},{},{protocol:'amrap',prescription:{capSeconds:120,targets:[]}}]}};
+  const plan=plannedSchedule(timeline,workout),at=Object.fromEntries(plan.occurrences.map(x=>[x.occurrenceId,x]));
+  // Two-sided rep work: the generator's one estimate covers both sides, never one estimate per side.
+  for(const round of ['r1','r2']) {
+    const right=at[`main:b0:${round}:e0:right`],left=at[`main:b0:${round}:e0:left`];
+    assert.deepEqual([right.workSeconds,left.workSeconds,right.basis],[20,20,'rep-estimate-per-side']);
+    assert.equal(right.workSeconds+left.workSeconds,squat.estimatedSeconds);assert.equal(left.startSeconds,right.endSeconds);
+  }
+  assert.equal(at['main:b0:r1:e0:left'].recoveryAfterSeconds,30,'round rest is scheduled recovery after the occurrence it follows');
+  assert.deepEqual([at['main:b1:p1:e0'].workSeconds,at['main:b1:p2:e0'].workSeconds],[16,24],'a step estimate wins over the exercise estimate');
+  assert.equal(at['main:b1:p1:e0'].recoveryAfterSeconds,60);
+  // EMOM: each minute keeps its whole window; the time left after the work is scheduled recovery.
+  const m1=at['main:b2:m1:slot0:e0'],m2=at['main:b2:m2:slot1:e1'];
+  assert.equal(m1.basis,'timed-in-emom-minute');assert.equal(m2.workSeconds,15,'reps scaled from the exercise estimate to the minute target');
+  assert.equal(m1.endSeconds+m1.recoveryAfterSeconds,m1.slotEndSeconds);assert.equal(m2.startSeconds,m1.slotEndSeconds);
+  assert.deepEqual([m1.recoveryAfterSeconds,m2.recoveryAfterSeconds,m2.slotEndSeconds-m1.startSeconds],[30,45,120]);
+  assert.deepEqual([at['main:b3:c1:e0'].changeoverAfterSeconds,at['main:b3:c1:e0'].recoveryAfterSeconds],[15,0],'an interval change over is a changeover, as the player labels it');
+  const lastAmrap=at['main:b4:a1:e1'];
+  assert.equal(lastAmrap.capRemainderSeconds,120-(20+30),'an AMRAP block occupies its cap');
+  assert.equal(at['cooldown:e0:left'].workSeconds,20,'timed sides keep their own seconds');
+  assert.deepEqual({total:plan.totalSeconds,work:plan.workSeconds,recovery:plan.scheduledRecoverySeconds,changeover:plan.changeoverSeconds,cap:plan.capRemainderSeconds},
+    {total:606,work:335,recovery:165,changeover:36,cap:70});
+  assert.equal(plan.workSeconds+plan.scheduledRecoverySeconds+plan.changeoverSeconds+plan.capRemainderSeconds,plan.totalSeconds);
+  assert.deepEqual([plan.workoutEstimateSeconds,plan.timelineMinusEstimateSeconds],[600,6]);
+  assert.throws(()=>plannedSchedule([{kind:'mystery-pause',seconds:5}],null),/Unclassified timeline phase: mystery-pause/);
+});
+test('R2: search limits, catalogue infeasibility and failures are distinct outcomes; offered alternatives are the exact plan used',async()=>{
+  assert.deepEqual(OUTCOMES,['generated','infeasible','search-limit','failed']);
+  assert.equal(outcomeOf({code:'easy-construction-not-feasible',reason:'search-limit'}),'search-limit');
+  assert.equal(outcomeOf({code:'easy-construction-not-feasible',reason:'catalogue-infeasible'}),'infeasible');
+  assert.equal(outcomeOf({code:'family-not-feasible'}),'infeasible');
+  assert.equal(outcomeOf({code:'invalid-construction-policy'}),'failed');assert.equal(outcomeOf(undefined),'failed');
+  assert.deepEqual(Object.keys(RESTRICTED_POOLS),['no-standing-rampup','no-rampup']);
+  const packet=await sample(pick('generator-easy-search-limit','generator-easy-no-rampup'));
+  const [limit,none]=packet.cases;
+  assert.equal(limit.outcome,'search-limit');assert.equal(limit.sessions[0].error.reason,'search-limit');
+  const shown=limit.sessions[0].screen.alternatives,offers=limit.sessions[0].error.adjustments;
+  assert.equal(shown.shown,true);assert.equal(shown.choices.length,offers.length);assert.ok(offers.length>=1);
+  for(const offer of offers)for(const part of ['warmup','rampup','cooldown'])assert.ok(offer.workout[part].exercises.length,`${offer.code} offer has a ${part}`);
+  const chosen=limit.sessions[1];
+  assert.equal(chosen.id,'generator-easy-search-limit/chosen-alternative');
+  assert.deepEqual(chosen.choice,{index:0,offerShownExactly:true,additionalGenerateCalls:0,settings:{duration:offers[0].value,difficulty:'easy'}});
+  assert.deepEqual(chosen.workout,offers[0].workout,'the chosen workout is the offered one, not a new draw');
+  assert.equal(chosen.workout.duration,offers[0].value);assert.deepEqual(chosen.workout.constructionPolicy,{id:'standalone-easy',version:1});
+  assert.equal(none.outcome,'infeasible');assert.equal(none.sessions[0].error.reason,'catalogue-infeasible');
+  assert.deepEqual(none.sessions[0].error.adjustments,[]);assert.deepEqual(none.sessions[0].screen.alternatives,{shown:false,choices:[]});
+  assert.match(none.sessions[0].screen.errorCopy,/No complete alternative workout could be built/);
+  const copy=JSON.parse(JSON.stringify(pick('generator-easy-search-limit')));copy.cases[0].route='coach-steps';
+  await assert.rejects(sample(copy),/Invalid replay/,'a restricted pool exists only on the Generator screen route');
+});
+test('R2: real plans reconcile with their estimate; skips, partial and unrecorded work stay distinct from performed work',async()=>{
+  const packet=await sample(pick('generator-easy-short','coach-general-fitness-v3','coach-build-arms-v1'));
+  const sessions=packet.cases.flatMap(c=>c.sessions).filter(s=>s.plannedSchedule);
+  for(const s of sessions) {
+    const plan=s.plannedSchedule,overhead=s.timeline.filter(x=>['ready','transition'].includes(x.kind)).reduce((n,x)=>n+x.seconds,0);
+    assert.equal(plan.timelineMinusEstimateSeconds,overhead,`${s.id}: only the ready countdown and section transitions lie outside the estimate`);
+    assert.equal(plan.workSeconds+plan.scheduledRecoverySeconds+plan.changeoverSeconds+plan.capRemainderSeconds,plan.totalSeconds,s.id);
+    const sided=Map.groupBy(plan.occurrences.filter(x=>x.basis==='rep-estimate-per-side'),x=>x.occurrenceId.replace(/:(right|left)$/,''));
+    for(const [id,sides] of sided) {
+      const phase=s.timeline.find(x=>x.occurrenceId===sides[0].occurrenceId);
+      assert.equal(sides.length,2);assert.equal(sides[0].workSeconds+sides[1].workSeconds,phase.estimatedSeconds??phase.exercise.estimatedSeconds,id);
+    }
+  }
+  assert.ok(sessions.some(s=>s.plannedSchedule.occurrences.some(x=>x.basis==='rep-estimate-per-side')),'a two-sided rep occurrence is covered');
+  const emom=sessions.find(s=>s.id==='generator-easy-short');
+  const minutes=emom.plannedSchedule.occurrences.filter(x=>x.basis.endsWith('-in-emom-minute'));
+  assert.equal(minutes.length,7);
+  for(const m of minutes)assert.equal(m.endSeconds+m.recoveryAfterSeconds,m.slotEndSeconds);
+  assert.equal(minutes.at(-1).slotEndSeconds-minutes[0].startSeconds,420,'seven whole minutes');
+  assert.ok(minutes.reduce((n,m)=>n+m.recoveryAfterSeconds,0)>0,'minute remainders are counted as scheduled recovery');
+  const skips=sessions.find(s=>s.evidenceKind==='explicit-skips');
+  assert.equal(skips.id,'coach-build-arms-v1/6');
+  const skipped=skips.syntheticRecords.filter(r=>r.kind==='skipped');
+  assert.equal(skipped.length,2);
+  const performed=new Set(skips.syntheticResult.performedWork.map(w=>w.occurrenceId));
+  for(const r of skipped) {
+    assert.equal(performed.has(r.occurrenceId),false,'a skip is never performed work');
+    assert.equal(skips.occurrenceOutcomes.find(o=>o.occurrenceId===r.occurrenceId).outcome,'skipped');
+    assert.equal(Date.parse(r.recordedAt)-Date.parse(skips.clock),(r.plannedStartSeconds-skipped.filter(x=>x.plannedStartSeconds<r.plannedStartSeconds).reduce((n,x)=>n+x.plannedWorkSeconds,0))*1000,'stamped at its planned start');
+  }
+  assert.equal(skips.syntheticResult.actualDurationSeconds,skips.plannedSchedule.totalSeconds-skipped.reduce((n,r)=>n+r.plannedWorkSeconds,0));
+  assert.equal(skips.syntheticResult.anchorResults.find(a=>a.exerciseId===skipped[0].exerciseId).status,'partial','the tracker, not the exporter, derives the anchor outcome');
+  const partial=sessions.find(s=>s.id==='coach-general-fitness-v3/5'),counts={};
+  for(const o of partial.occurrenceOutcomes)counts[o.outcome]=(counts[o.outcome]||0)+1;
+  assert.equal(counts.partial,1);assert.ok(counts.unrecorded>0);assert.equal(counts.skipped,undefined,'unrecorded work is unknown, never assumed skipped');
+  assert.equal(partial.syntheticResult.performedWork.length,counts.completed+counts.partial);
+  for(const s of sessions.filter(s=>['planned','missed'].includes(s.evidenceKind)))assert.equal(s.occurrenceOutcomes,undefined,`${s.id}: no outcomes without execution`);
+  const broken=JSON.parse(JSON.stringify(pick('coach-build-arms-v1')));delete broken.cases[0].configuration.steps.find(x=>x.execution==='skipped').skip;
+  await assert.rejects(sample(broken),/Invalid replay/,'a skipped execution must name its skips');
 });
