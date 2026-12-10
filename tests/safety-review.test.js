@@ -207,7 +207,7 @@ test('R2: search limits, catalogue infeasibility and failures are distinct outco
   await assert.rejects(sample(copy),/Invalid replay/,'a restricted pool exists only on the Generator screen route');
 });
 test('R2: real plans reconcile with their estimate; skips, partial and unrecorded work stay distinct from performed work',async()=>{
-  const packet=await sample(pick('generator-easy-short','coach-general-fitness-v3','coach-build-arms-v1'));
+  const packet=await sample(pick('generator-easy-short','coach-general-fitness-v3','coach-general-strength-4w-v2','coach-build-arms-v1'));
   const sessions=packet.cases.flatMap(c=>c.sessions).filter(s=>s.plannedSchedule);
   for(const s of sessions) {
     const plan=s.plannedSchedule,overhead=s.timeline.filter(x=>['ready','transition'].includes(x.kind)).reduce((n,x)=>n+x.seconds,0);
@@ -226,6 +226,18 @@ test('R2: real plans reconcile with their estimate; skips, partial and unrecorde
   for(const m of minutes)assert.equal(m.endSeconds+m.recoveryAfterSeconds,m.slotEndSeconds);
   assert.equal(minutes.at(-1).slotEndSeconds-minutes[0].startSeconds,420,'seven whole minutes');
   assert.ok(minutes.reduce((n,m)=>n+m.recoveryAfterSeconds,0)>0,'minute remainders are counted as scheduled recovery');
+  // R1's counterexamples: General Fitness v3 session 1 (two-sided rep work counted once) and
+  // General Strength v2 session 1 (each EMOM minute record stamped inside its own minute).
+  const fitness=sessions.find(s=>s.id==='coach-general-fitness-v3/1');
+  assert.equal(fitness.syntheticResult.actualDurationSeconds,fitness.workout.estimatedSeconds+fitness.plannedSchedule.timelineMinusEstimateSeconds);
+  const strength=sessions.find(s=>s.id==='coach-general-strength-4w-v2/1'),slots=new Map(strength.plannedSchedule.occurrences.map(x=>[x.occurrenceId,x]));
+  const minuteRecords=strength.syntheticRecords.filter(r=>slots.get(r.occurrenceId).basis.endsWith('-in-emom-minute'));
+  assert.ok(minuteRecords.length>=2);
+  for(const [i,r] of minuteRecords.entries()) {
+    const slot=slots.get(r.occurrenceId),at=(Date.parse(r.recordedAt)-Date.parse(strength.clock))/1000;
+    assert.ok(at>slot.startSeconds&&at<=slot.slotEndSeconds,`${r.occurrenceId} is recorded inside its minute`);
+    if(i)assert.equal(slot.startSeconds-slots.get(minuteRecords[i-1].occurrenceId).startSeconds,60,'successive minutes start 60 s apart');
+  }
   const skips=sessions.find(s=>s.evidenceKind==='explicit-skips');
   assert.equal(skips.id,'coach-build-arms-v1/6');
   const skipped=skips.syntheticRecords.filter(r=>r.kind==='skipped');

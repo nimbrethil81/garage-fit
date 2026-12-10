@@ -178,20 +178,22 @@ function assertCompleteOffer(offer, pool, equipment = []) {
 const noStandingRampup = () => Object.fromEntries(Object.entries(catalogue).filter(([, exercise]) => !(exercise.rampup && exercise.bodyPosition !== 'floor')));
 
 test('R2: an offered shorter Easy workout is the exact checked plan, so choosing it cannot fail again', () => {
-  // Reviewed counterexample: with no standing Ramp-up movement, 20 minutes is a search-limit failure
-  // and 15 minutes is offered, yet a fresh 15-minute draw can fail (seed 1 here).
+  // R1's counterexample: with only floor Ramp-up movements, 20 minutes at seed 7 is a search-limit
+  // failure and 15 minutes is offered, yet fresh 15-minute draws fail at seeds 1 and 1013.
   const pool = noStandingRampup(), request = {catalogue: pool, ...MIXED_REQUEST, constructionPolicy: POLICY};
-  assert.throws(() => G.generate({...request, duration: 15, random: random(1)}), error => error.code === 'easy-construction-not-feasible' && error.reason === 'search-limit');
+  for (const seed of [1, 1013])
+    assert.throws(() => G.generate({...request, duration: 15, random: random(seed)}), error => error.code === 'easy-construction-not-feasible' && error.reason === 'search-limit');
   let failure;
-  assert.throws(() => G.generate({...request, random: random(1)}), error => (failure = error).code === 'easy-construction-not-feasible');
+  assert.throws(() => G.generate({...request, random: random(7)}), error => (failure = error).code === 'easy-construction-not-feasible');
   assert.equal(failure.reason, 'search-limit');
+  assert.deepEqual(plain(failure.issues), ['policy:changeover:warmup-rampup:leg-swings-forward-back>superman', 'policy:changeover:rampup-main:bodyweight-russian-twist>low-impact-speed-skaters']);
   assert.deepEqual(plain(failure.adjustments.map(offer => offer.code + ':' + offer.value)), ['change-duration:15', 'change-difficulty:normal']);
   for (const offer of failure.adjustments) assertCompleteOffer(offer, pool);
 
   // The Generator screen shows the offers as choices and applies the chosen one without generating again.
   const screen = loadAppContext(new Map(), {rampupUi: true}), run = code => vm.runInContext(code, screen);
   run(`for(const [id,exercise] of Object.entries(CATALOGUE))if(exercise.rampup&&exercise.bodyPosition!=='floor')delete CATALOGUE[id];
-    Math.random=(${random.toString()})(1);state.ownedEquipment=[];
+    Math.random=(${random.toString()})(7);state.ownedEquipment=[];
     Object.assign(generatorState,{workoutFamilyId:null,duration:20,focus:'balanced',bodyFocus:'full-body',difficulty:'easy'});
     var generateCalls=0;(()=>{const original=GarageFitGenerator.generate;GarageFitGenerator.generate=function(){generateCalls++;return original.apply(this,arguments)}})();
     generateWorkout();`);
@@ -220,7 +222,8 @@ test('R2: with no eligible Ramp-up movement at all, nothing incomplete is offere
     ['Ramp-up only with missing kit', Object.fromEntries(Object.entries(catalogue).filter(([, exercise]) => !(exercise.rampup && !(exercise.equipment || []).length))), []]
   ]) {
     const request = {catalogue: pool, ...MIXED_REQUEST, equipment};
-    assert.equal(G.generate({...request, difficulty: 'normal', random: random(7)}).rampup.exercises.length, 0, label + ': the retained counterexample');
+    for (const seed of [1, 7, 105, 362, 1013])
+      assert.equal(G.generate({...request, difficulty: 'normal', random: random(seed)}).rampup.exercises.length, 0, `${label}: R1's retained counterexample (seed ${seed})`);
     let failure;
     assert.throws(() => G.generate({...request, constructionPolicy: POLICY, random: random(7)}), error => (failure = error).code === 'easy-construction-not-feasible');
     assert.equal(failure.reason, 'catalogue-infeasible', label);
