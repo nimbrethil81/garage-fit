@@ -155,12 +155,80 @@ test('a required phase with no eligible movement is reported with verified alter
   assert.deepEqual(plain(failure.constructionPolicy), STAMP);
   assert.deepEqual(plain(failure.issues), ['policy:rampup-missing']);
   assert.ok(failure.adjustments.length);
-  for (const adjustment of failure.adjustments) {
-    const changed = G.generate({...request, random: random(7), constructionPolicy: POLICY, [adjustment.field]: adjustment.value});
-    assert.ok(changed.rampup.exercises.length, 'each offered option actually builds');
-  }
+  for (const offer of failure.adjustments) assertCompleteOffer(offer, limited);
   // Released behaviour is untouched for unmarked requests.
   assert.ok(G.generate({...request, random: random(7)}).rampup.exercises.length);
+});
+
+// An offer is the exact workout it names: complete (Ramp-up included), within the equipment and
+// difficulty it states, passing generation's Main checks and, when Easy, the policy itself.
+function assertCompleteOffer(offer, pool, equipment = []) {
+  const workout = offer.workout;
+  assert.ok(workout, offer.code + ' carries its workout');
+  for (const section of ['warmup', 'rampup', 'cooldown']) assert.ok(workout[section].exercises.length, offer.code + ' ' + section);
+  assert.ok(workout.main.blocks.length && workout.main.blocks.every(block => block.exercises.length), offer.code + ' main');
+  assert.equal(workout[offer.field], offer.value, offer.code);
+  for (const exercise of [...workout.warmup.exercises, ...workout.rampup.exercises, ...workout.cooldown.exercises, ...workout.main.blocks.flatMap(block => block.exercises)])
+    assert.ok((pool[exercise.id].equipment || []).every(group => group.some(item => equipment.includes(item))), exercise.id);
+  if (workout.difficulty === 'easy') {
+    assert.deepEqual(plain(workout.constructionPolicy), STAMP);
+    assert.deepEqual(policyIssues(workout, {catalogue: pool}), []);
+  } else assert.equal('constructionPolicy' in workout, false, 'Normal stays unmarked');
+}
+const noStandingRampup = () => Object.fromEntries(Object.entries(catalogue).filter(([, exercise]) => !(exercise.rampup && exercise.bodyPosition !== 'floor')));
+
+test('R2: an offered shorter Easy workout is the exact checked plan, so choosing it cannot fail again', () => {
+  // Reviewed counterexample: with no standing Ramp-up movement, 20 minutes is a search-limit failure
+  // and 15 minutes is offered, yet a fresh 15-minute draw can fail (seed 1 here).
+  const pool = noStandingRampup(), request = {catalogue: pool, ...MIXED_REQUEST, constructionPolicy: POLICY};
+  assert.throws(() => G.generate({...request, duration: 15, random: random(1)}), error => error.code === 'easy-construction-not-feasible' && error.reason === 'search-limit');
+  let failure;
+  assert.throws(() => G.generate({...request, random: random(1)}), error => (failure = error).code === 'easy-construction-not-feasible');
+  assert.equal(failure.reason, 'search-limit');
+  assert.deepEqual(plain(failure.adjustments.map(offer => offer.code + ':' + offer.value)), ['change-duration:15', 'change-difficulty:normal']);
+  for (const offer of failure.adjustments) assertCompleteOffer(offer, pool);
+
+  // The Generator screen shows the offers as choices and applies the chosen one without generating again.
+  const screen = loadAppContext(new Map(), {rampupUi: true}), run = code => vm.runInContext(code, screen);
+  run(`for(const [id,exercise] of Object.entries(CATALOGUE))if(exercise.rampup&&exercise.bodyPosition!=='floor')delete CATALOGUE[id];
+    Math.random=(${random.toString()})(1);state.ownedEquipment=[];
+    Object.assign(generatorState,{workoutFamilyId:null,duration:20,focus:'balanced',bodyFocus:'full-body',difficulty:'easy'});
+    var generateCalls=0;(()=>{const original=GarageFitGenerator.generate;GarageFitGenerator.generate=function(){generateCalls++;return original.apply(this,arguments)}})();
+    generateWorkout();`);
+  assert.equal(run(`document.getElementById('generatorFamilyError').classList.contains('hidden')`), false);
+  assert.equal(run(`document.getElementById('generatorFamilyError').textContent`), "We couldn't put together an Easy workout with these settings. Choose a checked workout below, or change your settings.");
+  const wrap = run(`document.getElementById('generatorAlternatives')`);
+  assert.equal(wrap.classList.contains('hidden'), false);
+  assert.deepEqual(wrap.children.map(button => button.children[0].textContent), ['Use a 15-minute Easy workout', 'Use a Normal workout instead']);
+  assert.deepEqual(wrap.children.map(button => button.children[0].children[0].textContent),
+    ['Checked and ready: Warm-up, Ramp-up, Main and Cool-down', '20 min · checked and ready · not an Easy workout']);
+  const offered = plain(run('generatorAlternatives.offers[0].workout'));
+  wrap.children[0].onclick();
+  assert.equal(run('generateCalls'), 1, 'choosing an offer never generates again');
+  assert.deepEqual(plain(run('generatorState.workout')), offered);
+  assert.equal(run('generatorState.duration'), 15, 'the named change is applied to the settings');
+  assert.equal(run('generatorState.difficulty'), 'easy');
+  assert.equal(run('currentScreen'), 'generatedPreview');
+  assert.equal(run(`document.getElementById('generatorAlternatives').classList.contains('hidden')`), true, 'offers do not outlive the choice');
+});
+
+test('R2: with no eligible Ramp-up movement at all, nothing incomplete is offered and the failure says so', () => {
+  // Reviewed counterexample: the Normal plan builds here but with an empty Ramp-up (released Normal
+  // behaviour, unchanged), so it must not be offered as an alternative to Easy.
+  for (const [label, pool, equipment] of [
+    ['no Ramp-up movement', Object.fromEntries(Object.entries(catalogue).filter(([, exercise]) => !exercise.rampup)), []],
+    ['Ramp-up only with missing kit', Object.fromEntries(Object.entries(catalogue).filter(([, exercise]) => !(exercise.rampup && !(exercise.equipment || []).length))), []]
+  ]) {
+    const request = {catalogue: pool, ...MIXED_REQUEST, equipment};
+    assert.equal(G.generate({...request, difficulty: 'normal', random: random(7)}).rampup.exercises.length, 0, label + ': the retained counterexample');
+    let failure;
+    assert.throws(() => G.generate({...request, constructionPolicy: POLICY, random: random(7)}), error => (failure = error).code === 'easy-construction-not-feasible');
+    assert.equal(failure.reason, 'catalogue-infeasible', label);
+    assert.deepEqual(plain(failure.adjustments), [], label);
+  }
+  const screen = loadAppContext(new Map(), {rampupUi: true});
+  assert.equal(screen.easyFailureMessage({reason: 'catalogue-infeasible', adjustments: []}),
+    "The exercises available with your equipment can't build every part of an Easy workout. No complete alternative workout could be built with these settings either.");
 });
 
 test('policy-listed families are stamped and gated on their generic preparation; their Main stays family-owned', () => {
@@ -197,7 +265,8 @@ test('the Generator screen asks for the policy only for Easy and explains an inf
   assert.deepEqual(plain(run('generatorState.workout.constructionPolicy')), STAMP);
   run(`generatorState.difficulty='normal';generateWorkout();`);
   assert.equal(run('generatorState.workout.constructionPolicy'), undefined);
-  const message = screen.easyFailureMessage({reason: 'catalogue-infeasible', adjustments: [{code: 'change-duration', field: 'duration', value: 30}, {code: 'change-difficulty', field: 'difficulty', value: 'normal'}]});
-  assert.equal(message, "The exercises available with your equipment can't build every part of an Easy workout. Try 30 minutes. Normal difficulty is available if it suits you.");
-  assert.equal(screen.easyFailureMessage({reason: 'search-limit', adjustments: []}), 'We couldn\'t put together an Easy workout with these settings.');
+  // Only offers that carry their checked workout count; a bare suggestion is never shown as a choice.
+  const offer = {code: 'change-duration', field: 'duration', value: 30, workout: {duration: 30}};
+  assert.equal(screen.easyFailureMessage({reason: 'catalogue-infeasible', adjustments: [offer]}), "The exercises available with your equipment can't build every part of an Easy workout. Choose a checked workout below, or change your settings.");
+  assert.equal(screen.easyFailureMessage({reason: 'search-limit', adjustments: [{code: 'change-duration', field: 'duration', value: 30}]}), "We couldn't put together an Easy workout with these settings. No complete alternative workout could be built with these settings either.");
 });

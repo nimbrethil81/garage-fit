@@ -101,7 +101,7 @@ test('Generator preview/player and both fixed players initialise without runtime
   // Additional options, defaulting to Full Body and Normal.
   assert.match(html,/<h2>Workout style<\/h2>\s*<div class="choice-row focus-row" id="focusChoices">/);
   assert.deepEqual(elements.focusChoices.children.map(button=>button.textContent),['Strength','Mixed','Cardio']);
-  assert.match(html,/<details class="generator-options" id="generatorOptions">\s*<summary>Additional options<span class="generator-options-value" id="generatorOptionsValue"><\/span><\/summary>[\s\S]*?<h2>Body focus<\/h2>\s*<div class="choice-row body-focus-row" id="bodyFocusChoices"><\/div>[\s\S]*?id="difficultyChoices"[\s\S]*?<\/details>\s*<p[^>]*id="generatorFamilyError"[^>]*><\/p>\s*<button class="generator-primary"/);
+  assert.match(html,/<details class="generator-options" id="generatorOptions">\s*<summary>Additional options<span class="generator-options-value" id="generatorOptionsValue"><\/span><\/summary>[\s\S]*?<h2>Body focus<\/h2>\s*<div class="choice-row body-focus-row" id="bodyFocusChoices"><\/div>[\s\S]*?id="difficultyChoices"[\s\S]*?<\/details>\s*<p[^>]*id="generatorFamilyError"[^>]*><\/p>\s*<div class="generator-alternatives hidden" id="generatorAlternatives" role="group" aria-label="Checked alternative workouts"><\/div>\s*<button class="generator-primary"/);
   assert.deepEqual(elements.bodyFocusChoices.children.map(button=>button.textContent),['Upper','Full Body','Lower','Core']);
   assert.deepEqual(elements.bodyFocusChoices.children.map(button=>button.attributes['aria-pressed']),['false','true','false','false']);
   assert.deepEqual(elements.difficultyChoices.children.map(button=>button.textContent),['Easy','Normal','Hard']);

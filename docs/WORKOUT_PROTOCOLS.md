@@ -545,9 +545,15 @@ not physiological claims.
 A required phase is never dropped or replaced by harder work. When no eligible movement exists
 (for example every remaining Ramp-up movement is high impact) generation throws
 `easy-construction-not-feasible` with `reason: 'catalogue-infeasible'`; when the bounded search
-finds no compliant plan it uses `reason: 'search-limit'`. Both carry the policy, the remaining
-issues and `adjustments` that were each verified to build (duration or Normal difficulty), and the
-Generator shows them as plain choices.
+finds no compliant plan it uses `reason: 'search-limit'` (not proven infeasible). Both carry the
+policy, the remaining issues and `adjustments`: each offer (a neighbouring Easy duration under the
+same policy, or Normal difficulty) carries the exact `workout` it names, built through the ordinary
+route with at most four reproducible draws from the caller's random source and kept only when every
+phase, the Ramp-up included, has exercises, every exercise is eligible for the stated equipment and
+difficulty, generation's Main checks pass and an Easy offer still meets the policy. The Generator
+lists the offers as explicit choices; choosing one applies the named setting and shows that same
+workout without generating again. An empty list means no complete alternative exists, and the
+message says so. Hard Cardio keeps its own text-only adjustments (#402).
 
 ## Before you start (#449)
 

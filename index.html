@@ -116,7 +116,8 @@ layout: null
   .choice-row{display:grid;gap:8px}.duration-row{grid-template-columns:repeat(5,1fr)}.focus-row{grid-template-columns:repeat(3,1fr)}.choice-btn{border:1px solid #cdd4d1;background:transparent;color:var(--card-text);border-radius:11px;padding:13px 5px;font-size:13px;font-weight:850}.choice-btn:disabled{opacity:.45;cursor:default}.family-row{grid-template-columns:repeat(2,minmax(0,1fr))}.choice-btn.selected{border-color:var(--work-text);background:#f3ded3;color:var(--work-dark)}
   #generator .choice-btn.selected{background:#dcede8;border-color:#2e655f;color:#2e655f}
   .generator-options{margin:0 0 14px}.generator-options summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;color:var(--text-muted);font-size:13px;font-weight:850}.generator-options summary::-webkit-details-marker{display:none}.generator-options summary:focus-visible{outline:3px solid var(--rest);outline-offset:3px;border-radius:10px}.generator-options summary::after{content:'+';margin-left:auto;width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--text-muted);font-size:16px}.generator-options[open] summary::after{content:'−'}.generator-options-value{color:var(--work-light)}.generator-options .generator-card{margin:6px 0 0}.body-focus-row{grid-template-columns:repeat(4,1fr)}.difficulty-row{grid-template-columns:repeat(3,1fr)}
-  .generator-equipment{width:100%;border:1px solid var(--surface-2);background:transparent;color:var(--text);border-radius:15px;padding:15px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;margin-bottom:14px}.generator-equipment span{display:flex;flex-direction:column;gap:3px;font-size:14px;font-weight:850}.generator-equipment small{color:var(--text-muted);font-size:11px;font-weight:650}.generator-equipment .icon{color:var(--rest)}
+  .generator-equipment{width:100%;border:1px solid var(--surface-2);background:transparent;color:var(--text);border-radius:15px;padding:15px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;margin-bottom:14px}.generator-equipment span{display:flex;flex-direction:column;gap:3px;font-size:14px;font-weight:850}.generator-equipment small{color:var(--text-muted);font-size:11px;font-weight:650}
+  .generator-alternatives{display:grid;gap:10px;margin:-8px 0 17px}.generator-alternatives .generator-equipment{margin-bottom:0}.generator-equipment .icon{color:var(--rest)}
   .generator-primary{width:100%;border:0;background:var(--work);color:#101416;border-radius:15px;padding:18px;font-weight:950;text-transform:uppercase;letter-spacing:.04em;font-size:15px}
   .equipment-note.workout-setup-preview{padding:10px 12px;margin:8px 0 14px;border:1px solid var(--rest);border-radius:10px;background:var(--surface);color:var(--text);font-size:13px}.workout-setup-preview strong{display:block;margin-bottom:2px}
   .equipment-list{display:grid;grid-template-columns:1fr 1fr;gap:10px}.equipment-item{border:1px solid var(--surface-2);background:transparent;color:var(--text);border-radius:14px;min-height:66px;padding:13px;text-align:left;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px}.equipment-item::after{content:'+';width:25px;height:25px;border-radius:50%;display:grid;place-items:center;background:var(--surface);color:var(--text-muted)}.equipment-item.selected{border-color:var(--rest);background:rgba(79,138,131,.14)}.equipment-item.selected::after{content:'✓';background:var(--rest);color:var(--ink)}.equipment-note{color:var(--text-muted);font-size:12px;line-height:1.45;margin:17px 0}.equipment-done{margin-top:auto;min-height:54px}
@@ -388,6 +389,7 @@ layout: null
       </div>
     </details>
     <p class="equipment-note hidden" id="generatorFamilyError" role="alert" tabindex="-1"></p>
+    <div class="generator-alternatives hidden" id="generatorAlternatives" role="group" aria-label="Checked alternative workouts"></div>
     <button class="generator-primary" type="button" onclick="generateWorkout()">Generate workout</button>
   </main>
 
@@ -1128,7 +1130,7 @@ function renderGenerator(){
 function generatorOptionsSummary(options){const family=options.workoutFamilyId?GarageFitWorkoutFamilies.getDefinition(options.workoutFamilyId,options.workoutFamilyVersion):null;return [family?family.name:null,(!family||family.bodyFocus.length>1)&&options.bodyFocus&&options.bodyFocus!=='full-body'?BODY_FOCUS_LABELS[options.bodyFocus]:null,options.difficulty&&options.difficulty!=='normal'?DIFFICULTY_LABELS[options.difficulty]:null].filter(Boolean).map(label=>'· '+label).join(' ')}
 function selectGeneratorDuration(value){generatorState.duration=value;try{localStorage.setItem('gf_generator_duration',String(value))}catch(e){}renderGenerator()}
 function selectGeneratorFamily(value){if(value!==null)GarageFitWorkoutFamilies.getDefinition(value);generatorState.workoutFamilyId=value;clearGeneratorFamilyError();renderGenerator()}
-function clearGeneratorFamilyError(){document.getElementById('generatorFamilyError').classList.add('hidden')}
+function clearGeneratorFamilyError(){document.getElementById('generatorFamilyError').classList.add('hidden');clearGeneratorAlternatives()}
 function selectGeneratorFocus(value){if(generatorState.workoutFamilyId)return;generatorState.focus=value;try{localStorage.setItem('gf_generator_focus',value)}catch(e){}renderGenerator()}
 function selectGeneratorBodyFocus(value){if(generatorState.workoutFamilyId&&GarageFitWorkoutFamilies.getDefinition(generatorState.workoutFamilyId).bodyFocus.length===1)return;generatorState.bodyFocus=value;try{localStorage.setItem('gf_generator_body_focus',value)}catch(e){}renderGenerator()}
 function selectGeneratorDifficulty(value){generatorState.difficulty=value;try{localStorage.setItem('gf_generator_difficulty',value)}catch(e){}renderGenerator()}
@@ -1182,14 +1184,38 @@ function cardioFailureMessage(error){
     +(adjustments.length?' Try '+(adjustments.length>1?adjustments.slice(0,-1).join(', ')+' or '+adjustments.at(-1):adjustments[0])+'.':'');
 }
 // #449: an Easy plan that cannot meet the Easy construction rules is never shown as Easy or made harder.
-// Only adjustments the Generator proved with a whole workout are suggested; Normal stays the person's own choice.
+// R2: each offer is an exact, complete workout the Generator built and checked (the error carries it);
+// choosing one applies its named change to the settings and shows that same workout, never a new draw.
 function easyFailureMessage(error){
-  const adjustments=error.adjustments||[],durations=adjustments.filter(item=>item.code==='change-duration').map(item=>item.value+' minutes');
+  const offers=easyAlternativeOffers(error);
   const reason=error.reason==='catalogue-infeasible'
     ?"The exercises available with your equipment can't build every part of an Easy workout."
     :"We couldn't put together an Easy workout with these settings.";
-  return [reason,durations.length?'Try '+durations.join(' or ')+'.':'',
-    adjustments.some(item=>item.code==='change-difficulty'&&item.value==='normal')?'Normal difficulty is available if it suits you.':''].filter(Boolean).join(' ');
+  return [reason,offers.length?'Choose a checked workout below, or change your settings.':'No complete alternative workout could be built with these settings either.'].join(' ');
+}
+const easyAlternativeOffers=error=>(error.adjustments||[]).filter(item=>item&&item.workout&&(item.code==='change-duration'||item.code==='change-difficulty'&&item.value==='normal'));
+function easyAlternativeText(item){
+  return item.code==='change-duration'
+    ?{label:'Use a '+item.value+'-minute Easy workout',detail:'Checked and ready: Warm-up, Ramp-up, Main and Cool-down'}
+    :{label:'Use a '+DIFFICULTY_LABELS[item.value]+' workout instead',detail:item.workout.duration+' min · checked and ready · not an Easy workout'};
+}
+let generatorAlternatives={offers:[],owned:[]};
+function clearGeneratorAlternatives(){generatorAlternatives={offers:[],owned:[]};const wrap=document.getElementById('generatorAlternatives');wrap.textContent='';wrap.classList.add('hidden')}
+function showEasyAlternatives(error,owned){
+  const wrap=document.getElementById('generatorAlternatives');
+  generatorAlternatives={offers:easyAlternativeOffers(error),owned:owned.slice()};wrap.textContent='';
+  generatorAlternatives.offers.forEach((item,index)=>{
+    const text=easyAlternativeText(item),button=document.createElement('button'),label=document.createElement('span'),detail=document.createElement('small');
+    button.type='button';button.className='generator-equipment generator-alternative';label.textContent=text.label;detail.textContent=text.detail;
+    label.append(detail);button.append(label);button.onclick=()=>useEasyAlternative(index);wrap.append(button);
+  });
+  wrap.classList.toggle('hidden',!generatorAlternatives.offers.length);
+}
+// The person's explicit choice: the named setting changes, and the checked workout is shown as built.
+function useEasyAlternative(index){
+  const {offers,owned}=generatorAlternatives,item=offers[index];if(!item)return;
+  if(item.field==='duration')selectGeneratorDuration(item.value);else selectGeneratorDifficulty(item.value);
+  showGeneratedWorkout(JSON.parse(JSON.stringify(item.workout)),owned);
 }
 function showGeneratorError(text){const message=document.getElementById('generatorFamilyError');message.textContent=text;message.classList.remove('hidden');showScreen('generator');message.focus()}
 function generateWorkout(){
@@ -1201,11 +1227,14 @@ function generateWorkout(){
   if(generatorState.difficulty==='easy')options.constructionPolicy=GarageFitGenerator.STANDALONE_EASY_POLICY.id;
   try{generatorState.workout=GarageFitGenerator.generate(options)}catch(error){
     if(!generatorState.workoutFamilyId&&error.code==='cardio-intensity-not-feasible')return showGeneratorError(cardioFailureMessage(error));
-    if(!generatorState.workoutFamilyId&&error.code==='easy-construction-not-feasible')return showGeneratorError(easyFailureMessage(error));
+    if(!generatorState.workoutFamilyId&&error.code==='easy-construction-not-feasible'){showGeneratorError(easyFailureMessage(error));return showEasyAlternatives(error,options.equipment)}
     if(!generatorState.workoutFamilyId||error.code!=='family-not-feasible')throw error;
     return showGeneratorError(familyFailureMessage(error));
   }
-  preparedGeneratorEquipment={workout:generatorState.workout,owned:options.equipment.slice()};
+  showGeneratedWorkout(generatorState.workout,options.equipment);
+}
+function showGeneratedWorkout(workout,owned){
+  generatorState.workout=workout;preparedGeneratorEquipment={workout,owned:owned.slice()};
   renderGeneratedPreview();showScreen('generatedPreview');document.getElementById('generatedPreview').focus();
 }
 function generatedWorkoutIdentity(workout){

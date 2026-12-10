@@ -3686,14 +3686,65 @@
     if(options.sessionPrescription!=null)return generatePrescribedWorkout(options);
     try{return generateOrdinaryWorkout(options);}
     catch(error){
-      if(['cardio-intensity-not-feasible','easy-construction-not-feasible'].includes(error.code)&&!error.adjustments)error.adjustments=verifiedCardioAdjustments(options);
+      if(error.code==='cardio-intensity-not-feasible'&&!error.adjustments)error.adjustments=verifiedCardioAdjustments(options);
+      if(error.code==='easy-construction-not-feasible'&&!error.adjustments)error.adjustments=verifiedEasyAlternatives(options);
       throw error;
     }
   }
+  // #449 R2: an Easy construction failure offers only alternatives that are themselves complete,
+  // validated workouts, and each offer carries that exact workout so choosing it never draws again.
+  // Candidates are the neighbouring Easy durations under the same policy and Normal difficulty (the
+  // person's own explicit choice). Each is built through the ordinary route with a bounded number of
+  // reproducible draws (taken from the caller's random source) and kept only when alternativeIssues
+  // finds nothing. Equipment is never guessed; an empty list is an honest "no alternative".
+  const EASY_ALTERNATIVE_DRAWS=4;
+  function verifiedEasyAlternatives(options) {
+    const outer=activeTrace,source=options.random||Math.random;
+    activeTrace=null;
+    try{
+      const durations=Object.keys(BUDGETS).map(Number).sort((a,b)=>a-b),index=durations.indexOf(Number(options.duration));
+      const candidates=[durations[index-1],durations[index+1]].filter(value=>index>=0&&value!==undefined)
+        .map(value=>({code:'change-duration',field:'duration',value}));
+      candidates.push({code:'change-difficulty',field:'difficulty',value:'normal'});
+      const offers=[];
+      for(const item of candidates){
+        const request={...options,[item.field]:item.value};
+        for(let draw=0;draw<EASY_ALTERNATIVE_DRAWS;draw++){
+          let seed=Math.floor(source()*4294967296)>>>0;
+          const random=()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+          let workout;
+          try{workout=generateOrdinaryWorkout({...request,random});}catch(error){continue;}
+          if(alternativeIssues(workout,request).length)continue;
+          offers.push(Object.freeze({...item,workout}));
+          break;
+        }
+      }
+      return offers;
+    }finally{activeTrace=outer;}
+  }
+  // Why a generated plan cannot be offered as a complete alternative: a required phase without
+  // exercises (a Ramp-up included), an exercise the requested equipment or difficulty does not
+  // allow, a Main generation itself would reject, or a broken construction policy.
+  function alternativeIssues(workout, request) {
+    const issues=[],catalogue=request.catalogue,owned=request.equipment||[],difficulty=workoutDifficulty(request.difficulty);
+    if(workout.duration!==Number(request.duration))issues.push('duration:changed');
+    if(workout.difficulty!==difficulty)issues.push('difficulty:changed');
+    for(const section of ['warmup','rampup','cooldown'])
+      if(!workout[section]||!Array.isArray(workout[section].exercises)||!workout[section].exercises.length)issues.push(section+':missing-exercises');
+    const blocks=mainBlocks(workout);
+    if(!blocks.length||blocks.some(block=>!Array.isArray(block.exercises)||!block.exercises.length))issues.push('main:missing-exercises');
+    if(issues.length)return issues;
+    for(const section of ['warmup','rampup','cooldown'])for(const exercise of workout[section].exercises)
+      if(!generatedPhaseEligible(catalogue[exercise.id],section,owned,difficulty))issues.push(section+':ineligible:'+exercise.id);
+    for(const block of blocks)for(const exercise of block.exercises)
+      if(!generatedPhaseEligible(catalogue[exercise.id],'main',owned,difficulty))issues.push('main:ineligible:'+exercise.id);
+    const budget=BUDGETS[workout.duration]||BUDGETS[20];
+    issues.push(...validateMain(workout.main,catalogue,owned,budget.main).filter(issue=>issue!=='main:duration-out-of-tolerance'));
+    if(workout.constructionPolicy!=null)issues.push(...validateConstructionPolicy(workout,{catalogue}));
+    return issues;
+  }
   // Only changes proven by generating a whole workout with a fixed seed are offered; equipment is
   // never guessed. Normal is offered when it builds (it has no gate), neighbouring durations when Hard does.
-  // An Easy construction failure (#449) is offered neighbouring Easy durations under the same policy,
-  // and Normal only as the person's own explicit choice.
   function verifiedCardioAdjustments(options) {
     const outer=activeTrace;
     const trial=changes=>{
