@@ -104,11 +104,13 @@ minute occupies its whole window, the remainder after the work being scheduled r
 AMRAP or density block occupies its cap. The schedule reports its difference from the shown
 estimate (the 3 s ready countdown, plus the 3 s section transitions outside Athletic plans).
 
-Synthetic timestamps follow `clockModel` (plan-derived, R2): each step starts at the manifest
+Synthetic timestamps follow `clockModel` (plan-derived, R3): each step starts at the manifest
 clock plus its day offset; each record is stamped at the planned end of its work (a skip at its
-planned start); a timed actual moves later records by its elapsed difference, except inside an
-EMOM minute, which keeps its window; a skip of untimed work moves later records earlier by its
-planned work; the finish is stamped at the resulting duration. Schema 2 archives exported at
+planned start); a timed actual moves later records by its elapsed difference, and a skip by its
+planned work, except inside an EMOM minute or an AMRAP block. Both keep their fixed window, as the
+player does: an AMRAP block ends at its deadline however its work went, unless work runs past the
+cap. A density block is not held to its cap (the player ends it once its fixed work is settled),
+so a skip there still moves later records. The finish is stamped at the resulting duration. Schema 2 archives exported at
 844f07e used the earlier clock model and will not replay identically; re-export them. Schema 1
 is unaffected.
 `mixed-easy-slice` keeps the 32 reviewed Mixed Easy seeds available whenever calibration changes:

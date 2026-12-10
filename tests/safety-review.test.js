@@ -258,3 +258,59 @@ test('R2: real plans reconcile with their estimate; skips, partial and unrecorde
   const broken=JSON.parse(JSON.stringify(pick('coach-build-arms-v1')));delete broken.cases[0].configuration.steps.find(x=>x.execution==='skipped').skip;
   await assert.rejects(sample(broken),/Invalid replay/,'a skipped execution must name its skips');
 });
+// R3: the R2 review's counterexample. General Fitness v1 with 48 synthetic saved Generator results
+// plans Full-Body Challenges with two 240 s AMRAP blocks at seed 387276917 (15 min, Easy today).
+// Skipping the opening 15 s TRX row must not move the next block or shorten the session, because
+// the player holds an AMRAP block to its deadline; the skip itself stays explicit.
+test('R3: a skip inside a fixed-cap AMRAP block moves neither the next block nor the finish',async()=>{
+  const vm=require('node:vm'),{loadAppContext}=require('./helpers/app-context');
+  const app=loadAppContext(new Map(),{ownIntrinsics:true,rampupUi:true});vm.runInContext('Date.now=()=>1790841600000',app);
+  const lcg=seed=>()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+  const families=[['strength-control',3,13],['cardio-conditioning',2,13],['athletic-movement',6,9],['core-stability',1,7],['mobility-movement-quality',3,6]];
+  const history=[];
+  for(const [i,[family,version,count]] of families.entries()) {
+    const workout=app.GarageFitGenerator.generate({duration:20,workoutFamilyId:family,workoutFamilyVersion:version,difficulty:'normal',equipment:[],focus:'balanced',bodyFocus:'full-body',
+      catalogue:app.GarageFitData.exercises,random:lcg(362)});
+    const planned=JSON.parse(JSON.stringify(app.GarageFitSessionTracker.plannedWorkFromTimeline(app.buildGeneratedTimeline(workout)))).filter(w=>w.section==='main');
+    for(let j=0;j<count;j++) {
+      const start=new Date(Date.parse('2026-10-01T08:00:00Z')-86_400_000*(2+j*2+i%2)+3_600_000*(j%2?2:5));
+      history.push({source:'generator',sessionResultId:`synthetic-history-${i}-${j}`,workoutId:workout.id,workoutFamilyId:family,workoutFamilyVersion:workout.workoutFamilyVersion,familyStyleId:workout.familyStyleId,
+        startedAt:start.toISOString(),endedAt:new Date(+start+1_800_000).toISOString(),actualDurationSeconds:1800,finalStatus:'completed',plannedWork:planned,
+        performedWork:planned.map(w=>({occurrenceId:w.occurrenceId,exerciseId:w.exerciseId,status:'completed',...(w.prescription?.timed&&w.prescription?.seconds?{sets:[{seconds:w.prescription.seconds}]}:w.prescription?.reps?{sets:[{reps:w.prescription.reps}]}:{})}))});
+    }
+  }
+  assert.equal(history.length,48);
+  // Load a private copy of the exporter whose Coach pilot saves that history before the programme starts.
+  const helper=require('./helpers/coach-pilot'),original=helper.pilot,exporterPath=require.resolve('../scripts/safety-review/export'),cached=require.cache[exporterPath];
+  let E;
+  try{
+    helper.pilot=(...args)=>{const p=original(...args),run=p.run;
+      p.run=code=>code.startsWith('pilot.start(')?run(`(async()=>{for(const row of ${JSON.stringify(history)})await pilotStore.saveSessionResult(GarageFitCoachModel.createSessionResult(row));})()`)
+        .then(async()=>{const result=await run(code);await run('pilot.load()');return result;}):run(code);
+      return p;};
+    delete require.cache[exporterPath];E=require(exporterPath);
+  }finally{helper.pilot=original;require.cache[exporterPath]=cached;}
+  const base=E.currentManifest(),root=base.cases.find(c=>c.id==='coach-general-fitness-v3');
+  const input={duration:15,difficulty:'easy',easyToday:true,equipment:['dumbbells','kettlebell','trx','rings','barbell','bands']};
+  const probe=(id,step)=>({...root,id,seed:387276917,configuration:{...root.configuration,version:1,equipment:input.equipment,steps:[{day:0,label:'cap probe',input,...step}]}});
+  const packet=await E.sample({...base,cases:[probe('cap-status',{execution:'status-only'}),probe('cap-skip',{execution:'skipped',skip:[0]})]});
+  const [control,skipped]=packet.cases.map(c=>c.sessions[0]);
+  assert.deepEqual(skipped.workout,control.workout);
+  assert.equal(control.workout.workoutFamilyId,'full-body-challenges');
+  assert.deepEqual(control.workout.main.blocks.map(b=>[b.protocol,b.prescription.capSeconds]).slice(0,1),[['amrap',240]]);
+  const at=(s,id)=>(Date.parse(s.syntheticRecords.find(r=>r.occurrenceId===id).recordedAt)-Date.parse(s.clock))/1000;
+  const skip=skipped.syntheticRecords[0],next=skipped.plannedSchedule.occurrences.find(o=>o.occurrenceId==='main:b1:a1:e0');
+  // Truthful skip evidence: explicit, at its planned start, never performed work.
+  assert.deepEqual([skip.occurrenceId,skip.exerciseId,skip.kind,skip.plannedStartSeconds,skip.plannedWorkSeconds],['main:b0:a1:e0','trx-row','skipped',189,15]);
+  assert.equal(at(skipped,skip.occurrenceId),189);
+  assert.equal(skipped.occurrenceOutcomes.find(o=>o.occurrenceId===skip.occurrenceId).outcome,'skipped');
+  assert.equal(skipped.syntheticResult.performedWork.some(w=>w.occurrenceId===skip.occurrenceId),false);
+  // Inside the cap the person moves on sooner; the cap itself does not move.
+  assert.equal(at(skipped,'main:b0:a1:e1'),at(control,'main:b0:a1:e1')-15);
+  assert.equal(next.startSeconds,189+240+3,'the next block follows the full cap and its changeover');
+  assert.equal(at(skipped,'main:b1:a1:e0'),at(control,'main:b1:a1:e0'),'the following phase keeps its time');
+  assert.equal(at(control,'main:b1:a1:e0'),next.endSeconds);
+  assert.equal(skipped.syntheticResult.actualDurationSeconds,850,'the session finish keeps its time');
+  assert.equal(control.syntheticResult.actualDurationSeconds,skipped.plannedSchedule.totalSeconds);
+  assert.equal(skipped.syntheticResult.endedAt,control.syntheticResult.endedAt);
+});

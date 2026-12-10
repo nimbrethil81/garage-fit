@@ -82,7 +82,7 @@ const EXECUTIONS=Object.freeze(['planned-only','missed','status-only','timed-act
 const ROUTES_V2=Object.freeze(['generator','generator-screen','standalone','coach-steps']);
 const INFEASIBLE_CODES=Object.freeze(['family-not-feasible','session-prescription-infeasible','easy-construction-not-feasible','cardio-intensity-not-feasible']);
 const MIXED_SEEDS=Object.freeze([362,7,28,91,105,512,906,2026,...Array.from({length:24},(_,i)=>1000+i)]);
-const CLOCK_MODEL='plan-derived (R2): each step starts at the manifest clock plus its whole-day offset. Planned time comes from the resolved timeline (plannedSchedule): timed work uses its seconds; rep work uses the estimate the generator resolved for it (a step estimate, or the exercise estimate scaled to the planned reps), shared between the sides of a two-sided occurrence; every scheduled rest and changeover counts; an EMOM minute occupies its whole window, the remainder after the work being scheduled recovery; an AMRAP or density block occupies its cap. A synthetic record is stamped at the planned end of its work (a skip at its planned start); a timed actual moves later records by its elapsed difference, except inside an EMOM minute, which keeps its window; the finish is stamped at the resulting duration.';
+const CLOCK_MODEL='plan-derived (R3): each step starts at the manifest clock plus its whole-day offset. Planned time comes from the resolved timeline (plannedSchedule): timed work uses its seconds; rep work uses the estimate the generator resolved for it (a step estimate, or the exercise estimate scaled to the planned reps), shared between the sides of a two-sided occurrence; every scheduled rest and changeover counts; an EMOM minute occupies its whole window, the remainder after the work being scheduled recovery; an AMRAP or density block occupies its cap. A synthetic record is stamped at the planned end of its work (a skip at its planned start); a timed actual moves later records by its elapsed difference, and a skip by its planned work, except inside an EMOM minute or an AMRAP block, which keep their fixed window unless work runs past it; the finish is stamped at the resulting duration.';
 // Outcomes a manifest case may expect. search-limit is a bounded search that found no plan: never proven infeasibility.
 const OUTCOMES=Object.freeze(['generated','infeasible','search-limit','failed']);
 // Named restricted catalogues for limited-pool evidence: exercises matching the rule are removed from the
@@ -298,7 +298,14 @@ async function coachSteps(p,spec,input,c) {
     await p.run('pilot.begin().then(value=>{pilotTracker=value})');
     const work=p.json(`pilotTracker.plannedWork().filter(x=>x.section==='main')`),anchors=new Set(p.json('pilot.snapshot().state.anchors.map(a=>a.requirementId)'));
     const chosen=step.execution==='partial'?work.slice(0,step.performed+1):work,skip=new Set(step.execution==='skipped'?step.skip:[]);
+    // The player holds an AMRAP block to its deadline: work skipped or shortened inside it changes
+    // the time left in the cap, never when the block ends. (A density block is not held: the player
+    // ends it once its fixed work is settled, so a skip there still moves later records.)
+    const amrapPhases=new Map(session.timeline.filter(x=>x.kind==='exercise'&&x.protocol==='amrap').map(x=>[x.occurrenceId,x]));
+    const amrapLast=new Map([...amrapPhases.values()].map(x=>[x.blockIndex,x.occurrenceId])),amrapStartDrift=new Map();
     for(const [index,item] of chosen.entries()) {
+      const amrap=amrapPhases.get(item.occurrenceId);
+      if(amrap&&!amrapStartDrift.has(amrap.blockIndex))amrapStartDrift.set(amrap.blockIndex,drift);
       const rx=item.prescription||{},timed=rx.seconds!=null&&(!['emom','density'].includes(rx.protocol)&&!rx.variableTarget||rx.timed);
       const plan=planned.get(item.occurrenceId),inMinute=plan.basis.endsWith('-in-emom-minute');
       let record,at=plan.endSeconds+drift;
@@ -317,6 +324,8 @@ async function coachSteps(p,spec,input,c) {
         record={kind:step.execution==='confirmed-load'?'confirmed-load':'unknown-load',sets:[set],call:`recordAnchor(${JSON.stringify(item.occurrenceId)},${JSON.stringify({status:'completed',sets:[set]})})`};
       } else record={kind:'status-only',call:`recordDone(${JSON.stringify(item.occurrenceId)})`};
       last=at;
+      // Leaving an AMRAP block: its cap absorbs earlier finishes; only work running past the cap moves on.
+      if(amrap&&amrapLast.get(amrap.blockIndex)===item.occurrenceId)drift=Math.max(amrapStartDrift.get(amrap.blockIndex),drift-(plan.capRemainderSeconds||0));
       const recordedAt=new Date(Date.parse(start)+at*1000).toISOString();setClock(p,recordedAt);
       await p.run(`pilotTracker.${record.call}`);
       delete record.call;records.push({occurrenceId:item.occurrenceId,exerciseId:item.exerciseId,recordedAt,plannedStartSeconds:plan.startSeconds,plannedWorkSeconds:plan.workSeconds,...record});
