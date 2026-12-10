@@ -1245,6 +1245,17 @@
         const stronger=candidates.filter(ex=>ex.cardio>=Math.ceil(state.cardioDemandFloor));
         if(mean<=state.cardioDemandFloor&&stronger.length)candidates=narrow(stages,'cardio-demand-floor-recovery',candidates,stronger);
       }
+      // #449 construction policy: an EMOM minute's remainder is not guaranteed changeover, so the
+      // rotation stays on one level; a later ordinary block starts on the level the previous ended.
+      const policy=state.constructionPolicy||activeConstructionPolicy;
+      if(policy&&protocol==='emom'&&selected.length){
+        const level=candidates.filter(ex=>sameLevel(ex,selected[0]));
+        if(level.length)candidates=narrow(stages,'easy-emom-level',candidates,level);
+      }
+      if(policy&&!selected.length&&state.blockEntryExercise){
+        const level=candidates.filter(ex=>sameLevel(ex,state.blockEntryExercise));
+        if(level.length)candidates=narrow(stages,'easy-block-handoff',candidates,level);
+      }
       const allSelected=state.exercises.concat(selected);
       const scoreFor=(exercise,parts)=>{
         let score=scoreCandidate(exercise,desired,allSelected,focus,history,catalogue,parts)+credit(parts,'intent',scoreIntent(exercise,intent));
@@ -1272,6 +1283,10 @@
         const bodyFocus=adjacentHighImpact?0:bodyFocusCredit(exercise,state.bodyFocus,allSelected);
         if(bodyFocus)score+=credit(parts,'body-focus',bodyFocus);
         if(state.sessionPrescription)score+=credit(parts,'session-priority',sessionPriorityCredit(exercise,state.sessionPrescription,history,catalogue));
+        if(policy){
+          score+=policyMainCredit(policy,exercise,previous?[previous]:[],parts);
+          if(protocol==='emom'&&previous&&!sameLevel(previous,exercise))score+=credit(parts,'easy-emom-level',-10);
+        }
         // Equipment portfolio bias: nudge toward introducing an under-used viable equipment
         // type, and away from a type that would come to dominate active Main working time.
         // This runs during selection (not as a final shuffle) but is a soft preference,
@@ -1621,19 +1636,22 @@
       return {prescription,estimate:minutes*60,fitness:targetSeconds-minutes*60};
     }
     const allowExtendedRepetition=!!(options&&options.allowExtendedRepetition);
+    // A construction policy (#449) sets the ordinary paired changeover and interval patterns.
+    const policy=options&&options.constructionPolicy;
     let best=null;
     const consider=p=>{
       const candidate={protocol,exercises,prescription:p};
       const estimate=estimateBlockDuration(candidate);
       const repeatCount=p[PROTOCOL_SHAPES[protocol].repeatKey];
       const repeatPenalty=repetitionPenalty(protocol,exercises,repeatCount,allowExtendedRepetition);
-      const fitness=Math.abs(estimate-targetSeconds)+repeatPenalty;
+      // A construction policy counts running past the share twice: Easy time fit errs short.
+      const fitness=Math.abs(estimate-targetSeconds)+repeatPenalty+(policy?Math.max(0,estimate-targetSeconds):0);
       if(!best||fitness<best.fitness)best={prescription:p,estimate,fitness};
     };
     if(protocol==='rounds')for(let rounds=1;rounds<=5;rounds++)consider({rounds,exerciseRestSeconds:rest.exercise,roundRestSeconds:rest.round});
-    else if(protocol==='paired_sets')for(let sets=2;sets<=5;sets++)consider({sets,betweenExercisesSeconds:Math.min(10,rest.exercise),betweenSetsSeconds:rest.round});
+    else if(protocol==='paired_sets')for(let sets=2;sets<=5;sets++)consider({sets,betweenExercisesSeconds:policy?policy.pairedChangeSeconds:Math.min(10,rest.exercise),betweenSetsSeconds:rest.round});
     else {
-      const intervals=focus==='strength'?[[30,30],[40,20]]:focus==='cardio'?[[40,20],[45,15],[30,15]]:[[40,20],[30,15]];
+      const intervals=policy?policy.intervals:focus==='strength'?[[30,30],[40,20]]:focus==='cardio'?[[40,20],[45,15],[30,15]]:[[40,20],[30,15]];
       for(const [workSeconds,transitionSeconds] of intervals)for(let cycles=1;cycles<=5;cycles++)consider({workSeconds,transitionSeconds,cycles});
     }
     return best;
@@ -1649,6 +1667,7 @@
     const constrainedPool=compatible.length<=count;
     const pyramidVariant=protocol==='pyramid'&&pyramidResistanceAdjustable(exercises[0])?weightedPick([{value:'reps',weight:2},{value:'intensity',weight:1},{value:'reverse',weight:1}],random):'reps';
     const fitted=chooseClosestPrescription(protocol,exercises,targetSeconds,rest,focus,{allowExtendedRepetition:constrainedPool,
+      ...(state.constructionPolicy?{constructionPolicy:state.constructionPolicy}:{}),
       ...(protocol==='ladder'?{descending:random()<.5}:{}),...(protocol==='pyramid'?{pyramidKind:pyramidVariant}:{})});
     if(!fitted)return null;
     const block={
@@ -2042,7 +2061,7 @@
     const challenge=cardioChallenge(probe.main.blocks);
     return challenge.suitable&&challenge.highImpactAdjacency===0;
   }
-  function composeMain(catalogue, eligible, budget, duration, focus, owned, history, rest, random, difficulty, bodyFocus, recentProtocols, captureAlternatives) {
+  function composeMain(catalogue, eligible, budget, duration, focus, owned, history, rest, random, difficulty, bodyFocus, recentProtocols, captureAlternatives, policy) {
     const attempts=[],reserve=[],hardCardio=focus==='cardio'&&difficulty==='hard',normalCardio=focus==='cardio'&&difficulty==='normal';
     const diversityTarget=EQUIPMENT_DIVERSITY[duration]||EQUIPMENT_DIVERSITY[20];
     const viableCount=viableEquipmentTypes(eligible).size;
@@ -2054,13 +2073,16 @@
     // only that failure path before using the short last-resort fallback; ordinary
     // valid attempts and supporting-route selection keep their existing draw stream.
     for(let attempt=0;attempt<10||(!attempts.length&&attempt<20)
-      ||(hardCardio&&attempt<HARD_CARDIO_POLICY.maxAttempts&&!attempts.some(item=>item.challenge.suitable&&item.challenge.highImpactAdjacency===0&&item.setupSuitable&&Math.abs(item.estimated-budget.main)<=hardCardioFit(budget.main)));attempt++){
+      ||(hardCardio&&attempt<HARD_CARDIO_POLICY.maxAttempts&&!attempts.some(item=>item.challenge.suitable&&item.challenge.highImpactAdjacency===0&&item.setupSuitable&&Math.abs(item.estimated-budget.main)<=hardCardioFit(budget.main)))
+      // A construction policy (#449) searches a bounded extra range for a Main meeting its changeover rule.
+      ||(policy&&attempt<30&&!attempts.concat(reserve).some(item=>!item.policyIssues));attempt++){
       const count=chooseBlockCount(duration,eligible.length,random),intents=chooseIntents(focus,count,random);
       const state={exercises:[],usedIds:new Set(),equipmentUsage:new Map(),blocks:[],owned,diversityTarget,supportingRoute,difficulty,bodyFocus,duration,recentProtocols,hardCardio,
         hardCardioRecovery:hardCardio&&attempt>=10?(attempt>=25?2:1):0,blockFamilyVariety:focus==='cardio',
-        ...(hardCardio&&attempt>=25?{cardioDemandFloor:HARD_CARDIO_POLICY.cardioDemand}:{})};
+        ...(hardCardio&&attempt>=25?{cardioDemandFloor:HARD_CARDIO_POLICY.cardioDemand}:{}),...(policy?{constructionPolicy:policy}:{})};
       let remaining=budget.main;
       for(let index=0;index<count;index++){
+        if(policy)state.blockEntryExercise=state.blocks.length?finalOccurrence(state.blocks[state.blocks.length-1]):null;
         const blocksLeft=count-index;
         const target=Math.max(180,Math.round((remaining-BLOCK_TRANSITION_SECONDS*Math.max(0,blocksLeft-1))/blocksLeft));
         const weights=protocolWeights(focus,intents[index],target,eligible,state);
@@ -2106,7 +2128,7 @@
         const dominantBlockShare=Math.max(...state.blocks.map(block=>block.estimatedDurationSeconds))/estimated;
         if(dominantBlockShare>BLOCK_DOMINANCE_CAP)blockDominancePenalty=(dominantBlockShare-BLOCK_DOMINANCE_CAP)*300;
       }
-      const record={attempt,blocks:state.blocks,estimated,...(hardCardio?{challenge:cardioChallenge(state.blocks),setupSuitable:hardCardioSetupSuitable(state.blocks,budget,duration,owned)}:normalCardio?{challenge:cardioChallenge(state.blocks,NORMAL_CARDIO_PREFERENCE)}:{}),routeFilled:!!state.supportingRouteFilled,fitness:Math.abs(estimated-budget.main)+mainQualityPenalty(state.blocks,budget.main,eligible.length)+dominancePenalty+blockDominancePenalty-varietyCredit-equipmentCredit};
+      const record={attempt,blocks:state.blocks,estimated,...(policy?{policyIssues:mainChangeoverIssues(state.blocks,policy).length}:{}),...(hardCardio?{challenge:cardioChallenge(state.blocks),setupSuitable:hardCardioSetupSuitable(state.blocks,budget,duration,owned)}:normalCardio?{challenge:cardioChallenge(state.blocks,NORMAL_CARDIO_PREFERENCE)}:{}),routeFilled:!!state.supportingRouteFilled,fitness:Math.abs(estimated-budget.main)+(policy?Math.max(0,estimated-budget.main):0)+mainQualityPenalty(state.blocks,budget.main,eligible.length)+dominancePenalty+blockDominancePenalty-varietyCredit-equipmentCredit};
       if(diversityOnly){reserve.push(record);continue;}
       attempts.push(record);
       if(activeTrace)activeTrace({type:'main-attempt',attempt,issues:[],fitness:record.fitness,
@@ -2136,6 +2158,12 @@
     const fits=item=>Math.abs(item.estimated-budget.main)<=mainDurationTolerance(budget.main);
     let pool=attempts;
     if(reserve.length&&!attempts.some(fits))pool=reserve.some(fits)?reserve.filter(fits):attempts.length?attempts:reserve;
+    // A construction policy's changeover rule precedes the soft duration and route preferences.
+    if(policy){
+      const clean=pool.filter(item=>!item.policyIssues);
+      if(clean.length)pool=clean;
+      else{const fallback=attempts.concat(reserve).filter(item=>!item.policyIssues);if(fallback.length)pool=fallback;}
+    }
     // A drawn route keeps its accessory: the fittest valid attempt that filled the route slot is
     // chosen over fitter attempts that never reached it (no accessory block, or too few roles
     // before its last slot). Without such an attempt the fittest attempt is chosen as before.
@@ -2712,12 +2740,13 @@
     return result;
   }
 
-  function rampSequenceScore(exercises, warmup, mainExercises, owned, focus) {
+  function rampSequenceScore(exercises, warmup, mainExercises, owned, focus, policy) {
     if (!exercises.length) return -Infinity;
     let score=0;
     exercises.forEach((exercise,index)=>{
       const position=exercises.length===1?1:index/(exercises.length-1);
       score+=scoreRampupCandidate(exercise,position,exercises.slice(0,index),warmup,mainExercises,owned,focus);
+      if(policy)score+=policyRampupCredit(policy,exercise,exercises[index-1]||warmup[warmup.length-1],mainExercises);
     });
     for(let i=1;i<exercises.length;i++) {
       if (exercises[i].prepIntensity < exercises[i-1].prepIntensity-1) score-=8;
@@ -2726,14 +2755,21 @@
     return score;
   }
 
-  function selectRampup(catalogue, targetSeconds, owned, mainExercises, warmup, focus, random, difficulty) {
-    const eligible = Object.values(catalogue).filter(ex=>generatedPhaseEligible(ex,'rampup',owned,difficulty));
-    const restSeconds=5, count=Math.min(chooseRampCount(targetSeconds),eligible.length);
+  function selectRampup(catalogue, targetSeconds, owned, mainExercises, warmup, focus, random, difficulty, policy) {
+    const eligible = Object.values(catalogue).filter(ex=>generatedPhaseEligible(ex,'rampup',owned,difficulty)&&!(policy&&policy.excludedImpact.includes(ex.impact)));
+    // A construction policy (#449) bridges a level change between Warm-up and Main inside the
+    // Ramp-up, where it has a guaranteed changeover, so a single-slot Ramp-up takes a second slot.
+    const lastWarmup=warmup[warmup.length-1],firstMain=mainExercises[0];
+    const bridge=policy&&lastWarmup&&firstMain&&!sameLevel(lastWarmup,firstMain)&&chooseRampCount(targetSeconds)===1;
+    let restSeconds=5;
+    const count=Math.min(chooseRampCount(targetSeconds)+(bridge?1:0),eligible.length);
     // Four-slot sequences have more room to bridge different movements into Main.
     // Give the fitted sequence a wider choice of ranks while keeping the score margin at zero.
     const ranks=count===4?LONG_RAMP_SHORTLIST_SIZE:SHORTLIST_SIZE;
     let best=null,recovered=null;
-    const issues=exercises=>validatePreparation({exercises:[]},{exercises},mainExercises);
+    const policyIssues=exercises=>policy?changeoverIssues(constructionChangeovers({warmup:{exercises:warmup},
+      rampup:{exercises,restSeconds:rampupRestFor(policy,exercises)},main:{blocks:[{protocol:'rounds',exercises:mainExercises.slice(0,1),prescription:{rounds:1,exerciseRestSeconds:0,roundRestSeconds:0}}]}},'preparation'),policy):[];
+    const issues=exercises=>validatePreparation({exercises:[]},{exercises},mainExercises).concat(policyIssues(exercises));
     for(let attempt=0;attempt<16;attempt++) {
       // Preserve valid seeded preparation exactly. Only invalid original results
       // need the additional, bounded construction search.
@@ -2760,11 +2796,25 @@
           const lowerImpact=candidates.filter(ex=>ex.impact!=='high');
           if (lowerImpact.length) candidates=narrow(stages,'adjacent-high-impact',candidates,lowerImpact);
         }
-        const scored=candidates.map(exercise=>({exercise,score:scoreRampupCandidate(exercise,position,selected,warmup,mainExercises,owned,focus)}));
+        if (policy) {
+          // Lighter, non-repeating preparation for the first Main block, entered on its level.
+          const fresh=candidates.filter(ex=>!rampupMainRepeat(ex,mainExercises));
+          if (fresh.length) candidates=narrow(stages,'easy-main-repeat',candidates,fresh);
+          const lighter=candidates.filter(ex=>!rampupMainFatigue(ex,mainExercises));
+          if (lighter.length) candidates=narrow(stages,'easy-main-fatigue',candidates,lighter);
+          const handoffs=slot===count-1?[firstMain,!selected.length&&lastWarmup]:[!selected.length&&lastWarmup];
+          for (const anchor of handoffs.filter(Boolean)) {
+            const level=candidates.filter(ex=>sameLevel(ex,anchor));
+            if (level.length) candidates=narrow(stages,'easy-level-handoff',candidates,level);
+          }
+        }
+        const scored=candidates.map(exercise=>({exercise,score:scoreRampupCandidate(exercise,position,selected,warmup,mainExercises,owned,focus)
+          +policyRampupCredit(policy,exercise,selected[selected.length-1]||lastWarmup,mainExercises)}));
         const picked=tracedPick(scored,random,0,()=>({phase:'rampup',position,stages,
-          explain:exercise=>{const parts={};scoreRampupCandidate(exercise,position,selected,warmup,mainExercises,owned,focus,parts);return parts;}}),ranks); if(!picked) break; selected.push(picked);
+          explain:exercise=>{const parts={};scoreRampupCandidate(exercise,position,selected,warmup,mainExercises,owned,focus,parts);
+            policyRampupCredit(policy,exercise,selected[selected.length-1]||lastWarmup,mainExercises,parts);return parts;}}),ranks); if(!picked) break; selected.push(picked);
       }
-      const score=rampSequenceScore(selected,warmup,mainExercises,owned,focus);
+      const score=rampSequenceScore(selected,warmup,mainExercises,owned,focus,policy);
       if(activeTrace) activeTrace({type:'rampup-attempt',attempt,score});
       if(!recovery){if(!best||score>best.score)best={exercises:selected,score,attempt};}
       else if(selected.length===count&&!issues(selected).length&&(!recovered||score>recovered.score))
@@ -2778,7 +2828,7 @@
       const order=(prefix,remaining)=>{
         if(!remaining.length){
           if(issues(prefix).length)return;
-          const score=rampSequenceScore(prefix,warmup,mainExercises,owned,focus);
+          const score=rampSequenceScore(prefix,warmup,mainExercises,owned,focus,policy);
           if(!recovered||score>recovered.score)recovered={exercises:prefix,score,attempt:best.attempt};
           return;
         }
@@ -2792,6 +2842,7 @@
     }
     if(recovered)best=recovered;
     if(activeTrace) activeTrace({type:'rampup-result',attempt:best?best.attempt:null});
+    if(policy)restSeconds=rampupRestFor(policy,best?best.exercises:[]);
     const fitted=fitTimedDurations(best?best.exercises:[],targetSeconds,restSeconds,'rampup');
     return {exercises:fitted.exercises,restSeconds,estimatedSeconds:fitted.estimatedSeconds};
   }
@@ -2811,10 +2862,202 @@
     return issues;
   }
 
-  function buildPreparation(catalogue, budget, owned, mainExercises, focus, random, allMainExercises, difficulty) {
+  function buildPreparation(catalogue, budget, owned, mainExercises, focus, random, allMainExercises, difficulty, policy) {
     const warmup=selectWarmup(catalogue,budget.warmup,owned,mainExercises,random,{focus,mainDemandExercises:allMainExercises});
-    const rampup=selectRampup(catalogue,budget.rampup,owned,mainExercises,warmup.exercises,focus,random,difficulty);
+    const rampup=selectRampup(catalogue,budget.rampup,owned,mainExercises,warmup.exercises,focus,random,difficulty,policy);
     return {warmup,rampup,issues:validatePreparation(warmup,rampup,mainExercises)};
+  }
+
+  // ---- Construction policies (#449 DEC1) ----
+  // An explicit, versioned rule set that new standalone Easy Generator plans are built and edited
+  // under. The Generator screen requests it; generation applies it only to an Easy plan built by the
+  // ordinary route or by a listed current family that uses the generic preparation, and stamps the
+  // plan `constructionPolicy: {id, version}`. Swaps and validation follow the stamp alone, so an
+  // unmarked plan (older plans, Coach, Normal/Hard and whole-session families) keeps its released
+  // rules and never acquires these by an edit. Values are trial calibration for supervised novice
+  // validation, not physiological claims.
+  const CONSTRUCTION_POLICIES=Object.freeze({
+    'standalone-easy':Object.freeze({
+      1:Object.freeze({
+        id:'standalone-easy',version:1,difficulty:'easy',
+        // Rated impact excluded from Main and the generic Ramp-up (Warm-up already excludes high).
+        excludedImpact:Object.freeze(['high']),
+        // Minimum guaranteed changeover when consecutive work moves between the floor and an
+        // off-floor position. Planned rests and transitions count; an EMOM minute's remainder
+        // depends on the person's pace and never counts.
+        levelChangeSeconds:10,
+        // The Ramp-up keeps its usual 5 s changes unless it moves between the floor and standing.
+        rampupRestSeconds:5,rampupLevelChangeRestSeconds:10,
+        // Ordinary Main dose: recovery floors, paired-set changeover and Easy interval patterns
+        // (the Cardio & Conditioning v2 Easy patterns).
+        rest:Object.freeze({exercise:20,round:45}),
+        pairedChangeSeconds:15,
+        intervals:Object.freeze([Object.freeze([30,30]),Object.freeze([30,20])]),
+        // Main selection preferences: less demanding movements, and no demanding movements loading
+        // the same region back to back.
+        demandCredit:-4,localFatigueCredit:-8,
+        // Ramp-up preferences: lighter preparation for the regions the first Main block loads.
+        rampupRegionCredit:-3,rampupLocalFatigueCredit:-4,rampupImpactRunCredit:-6,
+        // Current families whose generic preparation and shared picker this policy applies to.
+        // Athletic Movement and Mobility own their whole session and stay outside it.
+        families:Object.freeze({'strength-control':3,'cardio-conditioning':2,'core-stability':1,'full-body-challenges':2,'resistance-endurance':1})
+      })
+    })
+  });
+  const STANDALONE_EASY_POLICY=CONSTRUCTION_POLICIES['standalone-easy'][1];
+  // The player's fixed changeover between Warm-up, Ramp-up and Main (js/rampup-ui.js).
+  const SECTION_TRANSITION_SECONDS=3;
+  // Regions an exercise loads, read from its intrinsic movement patterns and body focus only.
+  const LOCAL_REGION_PATTERNS=Object.freeze({upper:['push','pull'],lower:['squat','hinge','lunge'],core:['core']});
+  // Set only while a policy plan's family composer runs, so the shared picker applies the policy's
+  // soft Main preferences inside that family's own styles. Null at every other time.
+  let activeConstructionPolicy=null;
+
+  function constructionPolicyError(message) {
+    const error=new Error(message);error.code='invalid-construction-policy';return error;
+  }
+  // The policy a generation request asks for, or null when it does not apply. Only the current
+  // version constructs; Normal/Hard, Coach prescriptions and other families ignore the request.
+  function requestedConstructionPolicy(options, difficulty, definition) {
+    const request=options.constructionPolicy;
+    if(request==null)return null;
+    const id=typeof request==='string'?request:request&&request.id;
+    const version=typeof request==='string'?STANDALONE_EASY_POLICY.version:request&&request.version;
+    const policy=CONSTRUCTION_POLICIES[id]&&CONSTRUCTION_POLICIES[id][version];
+    if(policy!==STANDALONE_EASY_POLICY)throw constructionPolicyError('Unknown or retired construction policy.');
+    if(difficulty!==policy.difficulty||options.sessionPrescription!=null)return null;
+    if(definition&&policy.families[definition.id]!==definition.version)return null;
+    return policy;
+  }
+  // The policy a plan was built under: null when unmarked, undefined when the marker is unknown.
+  function workoutConstructionPolicy(workout) {
+    const stamp=workout&&workout.constructionPolicy;
+    if(stamp==null)return null;
+    const policy=stamp&&CONSTRUCTION_POLICIES[stamp.id]&&CONSTRUCTION_POLICIES[stamp.id][stamp.version];
+    return policy&&Object.keys(stamp).length===2?policy:undefined;
+  }
+  const onFloor=exercise=>!!exercise&&exercise.bodyPosition==='floor';
+  const sameLevel=(first,second)=>onFloor(first)===onFloor(second);
+  function loadedRegions(exercise) {
+    const regions=new Set(),patterns=exercise&&exercise.patterns||[];
+    for(const [region,list] of Object.entries(LOCAL_REGION_PATTERNS))if(patterns.some(pattern=>list.includes(pattern)))regions.add(region);
+    if(exercise&&LOCAL_REGION_PATTERNS[exercise.bodyFocus])regions.add(exercise.bodyFocus);
+    return regions;
+  }
+  const sharedRegions=(exercise,others)=>{
+    const regions=new Set(others.flatMap(other=>[...loadedRegions(other)]));
+    return [...loadedRegions(exercise)].filter(region=>regions.has(region)).length;
+  };
+  // Demanding for Easy, from intrinsic ratings only: a moderate movement rated strength- or
+  // aerobically demanding (4+) or medium impact. Easy movements never are; hard ones are excluded.
+  const easyDemanding=exercise=>!!exercise&&exercise.difficulty==='moderate'&&(exercise.strength>=4||exercise.cardio>=4||exercise.impact==='medium');
+  function policyMainCredit(policy, exercise, neighbours, parts) {
+    if(!policy||!easyDemanding(exercise))return 0;
+    let score=credit(parts,'easy-demand',policy.demandCredit);
+    if(neighbours.some(other=>easyDemanding(other)&&sharedRegions(exercise,[other])))score+=credit(parts,'easy-local-fatigue',policy.localFatigueCredit);
+    return score;
+  }
+  function policyRampupCredit(policy, exercise, previous, firstBlock, parts) {
+    if(!policy)return 0;
+    let score=credit(parts,'easy-main-fatigue',policy.rampupRegionCredit*Math.max(0,exercise.prepFatigue-1)*sharedRegions(exercise,firstBlock));
+    if(previous&&previous.prepFatigue>=2&&exercise.prepFatigue>=2&&sharedRegions(exercise,[previous]))score+=credit(parts,'easy-local-fatigue',policy.rampupLocalFatigueCredit);
+    if(previous&&previous.impact==='medium'&&exercise.impact==='medium')score+=credit(parts,'easy-impact-run',policy.rampupImpactRunCredit);
+    return score;
+  }
+  // The Ramp-up's changeover: longer whenever its own sequence moves between the floor and standing.
+  const rampupRestFor=(policy,exercises)=>exercises.some((exercise,index)=>index&&!sameLevel(exercises[index-1],exercise))
+    ?policy.rampupLevelChangeRestSeconds:policy.rampupRestSeconds;
+  // Soft-mandatory Ramp-up rules for the first Main block: no exact repeat of its movements and no
+  // fatiguing (prepFatigue 3+) preparation for a region it loads.
+  const rampupMainRepeat=(exercise,firstBlock)=>firstBlock.some(item=>item.id===exercise.id);
+  const rampupMainFatigue=(exercise,firstBlock)=>exercise.prepFatigue>=3&&sharedRegions(exercise,firstBlock)>0;
+  // The exercise of a block's last planned occurrence.
+  function finalOccurrence(block) {
+    const steps=resolveBlockSteps(block).filter(step=>step.kind==='exercise');
+    return steps.length?block.exercises[steps[steps.length-1].exerciseIndex]:block.exercises[block.exercises.length-1];
+  }
+
+  // Consecutive distinct work in played order with the guaranteed changeover before each item:
+  // from the last Warm-up movement through the Ramp-up into Main, then (scope 'session') through
+  // every Main block. Rests, interval and complex changes and the fixed section/block transitions
+  // count; EMOM minute remainders and setup allowances never do.
+  function constructionChangeovers(workout, scope) {
+    const items=[],warmup=workout.warmup&&workout.warmup.exercises||[],rampup=workout.rampup&&workout.rampup.exercises||[];
+    if(warmup.length)items.push({exercise:warmup[warmup.length-1],where:'warmup',seconds:null});
+    rampup.forEach((exercise,index)=>items.push({exercise,where:index?'rampup':'warmup-rampup',
+      seconds:index?workout.rampup.restSeconds:warmup.length?SECTION_TRANSITION_SECONDS:null}));
+    const blocks=mainBlocks(workout);
+    for(let blockIndex=0;blockIndex<blocks.length;blockIndex++){
+      const block=blocks[blockIndex];
+      let seconds=blockIndex?BLOCK_TRANSITION_SECONDS:items.length?SECTION_TRANSITION_SECONDS:null,first=true;
+      const steps=resolveBlockSteps(block);
+      if(!steps.length)return null;
+      for(const step of steps){
+        if(step.kind!=='exercise'){seconds+=Number(step.seconds)||0;continue;}
+        items.push({exercise:block.exercises[step.exerciseIndex],where:first?(blockIndex?'block-handoff:'+block.id:rampup.length?'rampup-main':'warmup-main'):'main:'+block.id,seconds});
+        if(scope!=='session')return items;
+        first=false;seconds=0;
+      }
+    }
+    return items;
+  }
+  function changeoverIssues(items, policy) {
+    const issues=[];
+    for(let index=1;index<items.length;index++){
+      const before=items[index-1],after=items[index];
+      if(!sameLevel(before.exercise,after.exercise)&&!(after.seconds>=policy.levelChangeSeconds))
+        issues.push('policy:changeover:'+after.where+':'+before.exercise.id+'>'+after.exercise.id);
+    }
+    return issues;
+  }
+  // Main-only changeover issues, for ranking ordinary Main attempts before preparation exists.
+  const mainChangeoverIssues=(blocks,policy)=>{
+    const items=constructionChangeovers({main:{blocks}},'session');
+    return items?changeoverIssues(items,policy):['policy:main-unresolvable'];
+  };
+
+  // The construction policy's executable rules on an actual plan. Unmarked plans have none. The
+  // ordinary route owns its whole session; a family keeps its own Main rest rules, so for it the
+  // changeover rule covers the generic preparation and its handoff into Main.
+  function validateConstructionPolicy(workout, options) {
+    const policy=workoutConstructionPolicy(workout);
+    if(policy===null)return [];
+    if(!policy)return ['policy:unknown'];
+    const catalogue=options&&options.catalogue||root.GarageFitData&&root.GarageFitData.exercises||{};
+    const source=exercise=>exercise&&catalogue[exercise.id]||exercise||{};
+    const issues=[],family=workout.workoutFamilyId!=null;
+    if(workoutDifficulty(workout.difficulty)!==policy.difficulty)issues.push('policy:difficulty');
+    if(workout.sessionPrescription!=null||family&&policy.families[workout.workoutFamilyId]!==workout.workoutFamilyVersion)issues.push('policy:route');
+    const blocks=mainBlocks(workout);
+    for(const section of ['warmup','rampup','cooldown'])if(!workout[section]||!Array.isArray(workout[section].exercises)||!workout[section].exercises.length)issues.push('policy:'+section+'-missing');
+    if(!blocks.length||blocks.some(block=>!Array.isArray(block.exercises)||!block.exercises.length))issues.push('policy:main-missing');
+    for(const block of blocks)for(const exercise of block.exercises||[])
+      if(policy.excludedImpact.includes(source(exercise).impact))issues.push('policy:main-impact:'+exercise.id);
+    for(const exercise of workout.rampup&&workout.rampup.exercises||[])
+      if(policy.excludedImpact.includes(source(exercise).impact))issues.push('policy:rampup-impact:'+exercise.id);
+    if(issues.some(issue=>issue.endsWith('-missing')))return issues;
+    const items=constructionChangeovers({...workout,warmup:{...workout.warmup,exercises:workout.warmup.exercises.map(source)},
+      rampup:{...workout.rampup,exercises:workout.rampup.exercises.map(source)}},family?'preparation':'session');
+    if(!items)issues.push('policy:main-unresolvable');
+    else issues.push(...changeoverIssues(items.map(item=>({...item,exercise:source(item.exercise)})),policy));
+    return issues;
+  }
+  // An edit may not add a policy issue the plan did not already have.
+  const policyEditAllowed=(before,candidate,catalogue)=>{
+    const known=new Set(before);
+    return validateConstructionPolicy(candidate,{catalogue}).every(issue=>known.has(issue));
+  };
+
+  // Honest Easy failure: a required phase has no eligible movement under the policy (catalogue), or
+  // the bounded search found no plan meeting it (search-limit). Never a shorter or harder plan.
+  function easyConstructionInfeasible(reason, issues) {
+    const error=new Error(reason==='catalogue-infeasible'
+      ?'The available exercises cannot build every part of an Easy workout with these settings.'
+      :'No Easy workout meeting the Easy construction rules was found within the bounded attempts.');
+    error.code='easy-construction-not-feasible';error.difficulty='easy';error.reason=reason;
+    error.constructionPolicy={id:STANDALONE_EASY_POLICY.id,version:STANDALONE_EASY_POLICY.version};
+    if(issues&&issues.length)error.issues=issues.slice();
+    return error;
   }
 
   function copyExercise(exercise) {
@@ -3444,8 +3687,61 @@
     try{return generateOrdinaryWorkout(options);}
     catch(error){
       if(error.code==='cardio-intensity-not-feasible'&&!error.adjustments)error.adjustments=verifiedCardioAdjustments(options);
+      if(error.code==='easy-construction-not-feasible'&&!error.adjustments)error.adjustments=verifiedEasyAlternatives(options);
       throw error;
     }
+  }
+  // #449 R2: an Easy construction failure offers only alternatives that are themselves complete,
+  // validated workouts, and each offer carries that exact workout so choosing it never draws again.
+  // Candidates are the neighbouring Easy durations under the same policy and Normal difficulty (the
+  // person's own explicit choice). Each is built through the ordinary route with a bounded number of
+  // reproducible draws (taken from the caller's random source) and kept only when alternativeIssues
+  // finds nothing. Equipment is never guessed; an empty list is an honest "no alternative".
+  const EASY_ALTERNATIVE_DRAWS=4;
+  function verifiedEasyAlternatives(options) {
+    const outer=activeTrace,source=options.random||Math.random;
+    activeTrace=null;
+    try{
+      const durations=Object.keys(BUDGETS).map(Number).sort((a,b)=>a-b),index=durations.indexOf(Number(options.duration));
+      const candidates=[durations[index-1],durations[index+1]].filter(value=>index>=0&&value!==undefined)
+        .map(value=>({code:'change-duration',field:'duration',value}));
+      candidates.push({code:'change-difficulty',field:'difficulty',value:'normal'});
+      const offers=[];
+      for(const item of candidates){
+        const request={...options,[item.field]:item.value};
+        for(let draw=0;draw<EASY_ALTERNATIVE_DRAWS;draw++){
+          let seed=Math.floor(source()*4294967296)>>>0;
+          const random=()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+          let workout;
+          try{workout=generateOrdinaryWorkout({...request,random});}catch(error){continue;}
+          if(alternativeIssues(workout,request).length)continue;
+          offers.push(Object.freeze({...item,workout}));
+          break;
+        }
+      }
+      return offers;
+    }finally{activeTrace=outer;}
+  }
+  // Why a generated plan cannot be offered as a complete alternative: a required phase without
+  // exercises (a Ramp-up included), an exercise the requested equipment or difficulty does not
+  // allow, a Main generation itself would reject, or a broken construction policy.
+  function alternativeIssues(workout, request) {
+    const issues=[],catalogue=request.catalogue,owned=request.equipment||[],difficulty=workoutDifficulty(request.difficulty);
+    if(workout.duration!==Number(request.duration))issues.push('duration:changed');
+    if(workout.difficulty!==difficulty)issues.push('difficulty:changed');
+    for(const section of ['warmup','rampup','cooldown'])
+      if(!workout[section]||!Array.isArray(workout[section].exercises)||!workout[section].exercises.length)issues.push(section+':missing-exercises');
+    const blocks=mainBlocks(workout);
+    if(!blocks.length||blocks.some(block=>!Array.isArray(block.exercises)||!block.exercises.length))issues.push('main:missing-exercises');
+    if(issues.length)return issues;
+    for(const section of ['warmup','rampup','cooldown'])for(const exercise of workout[section].exercises)
+      if(!generatedPhaseEligible(catalogue[exercise.id],section,owned,difficulty))issues.push(section+':ineligible:'+exercise.id);
+    for(const block of blocks)for(const exercise of block.exercises)
+      if(!generatedPhaseEligible(catalogue[exercise.id],'main',owned,difficulty))issues.push('main:ineligible:'+exercise.id);
+    const budget=BUDGETS[workout.duration]||BUDGETS[20];
+    issues.push(...validateMain(workout.main,catalogue,owned,budget.main).filter(issue=>issue!=='main:duration-out-of-tolerance'));
+    if(workout.constructionPolicy!=null)issues.push(...validateConstructionPolicy(workout,{catalogue}));
+    return issues;
   }
   // Only changes proven by generating a whole workout with a fixed seed are offered; equipment is
   // never guessed. Normal is offered when it builds (it has no gate), neighbouring durations when Hard does.
@@ -3472,20 +3768,24 @@
     const difficulty=workoutDifficulty(options.difficulty);
     const bodyFocus=workoutBodyFocus(options.bodyFocus);
     const owned=options.equipment||[],history=options.history||[],random=options.random||Math.random;
-    const budget=BUDGETS[duration]||BUDGETS[20],rest=RESTS[focus]||RESTS.balanced;
+    // #449: a requested construction policy applies only to an Easy plan; it raises recovery floors.
+    const policy=requestedConstructionPolicy(options,difficulty,null);
+    const budget=BUDGETS[duration]||BUDGETS[20],ordinaryRest=RESTS[focus]||RESTS.balanced;
+    const rest=policy?{exercise:Math.max(policy.rest.exercise,ordinaryRest.exercise),round:Math.max(policy.rest.round,ordinaryRest.round)}:ordinaryRest;
     assertValidCatalogue(catalogue);
     // #402: Normal/Hard Cardio Main never uses the named gentle stepping moves (Easy and preparation keep them).
     const eligible=Object.values(catalogue).filter(exercise=>generatedPhaseEligible(exercise,'main',owned,difficulty)
-      &&!(focus==='cardio'&&difficulty!=='easy'&&gentleCardioMove(exercise)));
-    if(!eligible.length)throw new Error('No eligible exercises available.');
+      &&!(focus==='cardio'&&difficulty!=='easy'&&gentleCardioMove(exercise))&&!(policy&&policy.excludedImpact.includes(exercise.impact)));
+    if(!eligible.length)throw policy?easyConstructionInfeasible('catalogue-infeasible',['policy:main-missing']):new Error('No eligible exercises available.');
     let alternatives=[];
-    const main=composeMain(catalogue,eligible,budget,duration,focus,owned,history,rest,random,difficulty,bodyFocus,options.recentProtocols,blocks=>{alternatives=blocks;});
+    const main=composeMain(catalogue,eligible,budget,duration,focus,owned,history,rest,random,difficulty,bodyFocus,options.recentProtocols,blocks=>{alternatives=blocks;},policy);
     const firstMain=main.blocks[0].exercises;
-    const preparation=buildPreparation(catalogue,budget,owned,firstMain,focus,random,main.blocks.flatMap(block=>block.exercises),difficulty);
+    const preparation=buildPreparation(catalogue,budget,owned,firstMain,focus,random,main.blocks.flatMap(block=>block.exercises),difficulty,policy);
     const cooldown=buildCooldown(catalogue,budget.cooldown,owned,random);
     const estimatedSeconds=preparation.warmup.estimatedSeconds+preparation.rampup.estimatedSeconds+main.estimatedDurationSeconds+cooldown.estimatedSeconds;
     const workout={
-      schemaVersion:2,id:'generated-'+Date.now(),duration,focus,bodyFocus,difficulty,estimatedSeconds,
+      schemaVersion:2,id:'generated-'+Date.now(),duration,focus,bodyFocus,difficulty,
+      ...(policy?{constructionPolicy:{id:policy.id,version:policy.version}}:{}),estimatedSeconds,
       warmup:{estimatedSeconds:preparation.warmup.estimatedSeconds,restSeconds:preparation.warmup.restSeconds,exercises:preparation.warmup.exercises.map(copyExercise),
         ...(preparation.warmup.diagnostics?{diagnostics:preparation.warmup.diagnostics.slice()}:{})},
       rampup:{estimatedSeconds:preparation.rampup.estimatedSeconds,restSeconds:preparation.rampup.restSeconds,exercises:preparation.rampup.exercises.map(copyExercise)},
@@ -3503,7 +3803,7 @@
         if(new Set(blocks.flatMap(block=>block.exercises.map(ex=>ex.id))).size<Math.min(duration===10?2:3,eligible.length))continue;
         const candidateMain={blocks,transitionSeconds:BLOCK_TRANSITION_SECONDS,estimatedDurationSeconds:mainSeconds(blocks,owned)};
         if(candidateMain.estimatedDurationSeconds+cooldown.estimatedSeconds>duration*60)continue;
-        const candidatePreparation=buildPreparation(catalogue,budget,owned,blocks[0].exercises,focus,random,blocks.flatMap(block=>block.exercises),difficulty);
+        const candidatePreparation=buildPreparation(catalogue,budget,owned,blocks[0].exercises,focus,random,blocks.flatMap(block=>block.exercises),difficulty,policy);
         const candidate={...workout,main:candidateMain,blocks,
           warmup:{...candidatePreparation.warmup,exercises:candidatePreparation.warmup.exercises.map(copyExercise)},
           rampup:{...candidatePreparation.rampup,exercises:candidatePreparation.rampup.exercises.map(copyExercise)}};
@@ -3524,7 +3824,39 @@
       const challenge=cardioChallenge(workout.main.blocks);
       if(!challenge.suitable||challenge.highImpactAdjacency)throw hardCardioInfeasible(eligible);
     }
+    if(policy)return enforceOrdinaryConstructionPolicy(workout,{catalogue,owned,budget,focus,random,difficulty,policy,alternatives,eligible});
     return workout;
+  }
+  // #449: a policy plan is returned only when it meets the policy. Otherwise try fresh preparation
+  // for the chosen Main, then the composer's other valid Main attempts, each with the same setup
+  // and Main checks as generation. A plan that still fails is an honest Easy infeasibility.
+  function enforceOrdinaryConstructionPolicy(workout, {catalogue,owned,budget,focus,random,difficulty,policy,alternatives,eligible}) {
+    let issues=validateConstructionPolicy(workout,{catalogue});
+    if(!issues.length)return workout;
+    const firstIssues=issues;
+    const mains=[workout.main.blocks].concat(alternatives.map(item=>item.blocks));
+    for(const [index,blocks] of mains.entries()){
+      if(index&&mainChangeoverIssues(blocks,policy).length)continue;
+      for(let draw=0;draw<4;draw++){
+        const preparation=buildPreparation(catalogue,budget,owned,blocks[0].exercises,focus,random,blocks.flatMap(block=>block.exercises),difficulty,policy);
+        const candidate={...workout,main:{blocks,transitionSeconds:BLOCK_TRANSITION_SECONDS,estimatedDurationSeconds:mainSeconds(blocks,owned)},blocks,
+          warmup:{...preparation.warmup,exercises:preparation.warmup.exercises.map(copyExercise)},
+          rampup:{...preparation.rampup,exercises:preparation.rampup.exercises.map(copyExercise)}};
+        applySetupPlan(candidate);
+        if(hasConfiguredEquipment(candidate)&&!withinSetupBudget(candidate))continue;
+        if(validateMain(candidate.main,catalogue,owned,budget.main).some(issue=>issue!=='main:duration-out-of-tolerance'))continue;
+        issues=validateConstructionPolicy(candidate,{catalogue});
+        if(issues.length)continue;
+        for(const key of Object.keys(workout))if(!(key in candidate))delete workout[key];
+        Object.assign(workout,candidate);
+        return workout;
+      }
+    }
+    const missing=firstIssues.filter(issue=>issue.endsWith('-missing'));
+    const preparationPool=section=>Object.values(catalogue).some(exercise=>generatedPhaseEligible(exercise,section,owned,difficulty)
+      &&!(section==='rampup'&&policy.excludedImpact.includes(exercise.impact)));
+    const catalogueGap=!eligible.length||['warmup','rampup'].some(section=>!preparationPool(section))||missing.some(issue=>issue==='policy:cooldown-missing');
+    throw easyConstructionInfeasible(catalogueGap?'catalogue-infeasible':'search-limit',firstIssues);
   }
 
   // One explicit-family construction seam. Composers own programming and style feasibility;
@@ -3664,6 +3996,8 @@
         if(source&&Array.isArray(constraints.bodyPositions)&&!constraints.bodyPositions.includes(source.bodyPosition))technicalIssues.push(section+':excluded-position:'+source.id);
       }
     }
+    // A plan built under a construction policy (#449) keeps meeting it through every edit.
+    if(workout.constructionPolicy!=null)technicalIssues.push(...validateConstructionPolicy(workout,{catalogue}));
     if(!technicalIssues.length){
       // Stored estimates must describe the resolved timeline, not an edit's stale numbers.
       const replay=JSON.parse(JSON.stringify(workout));
@@ -3766,6 +4100,12 @@
   function composeFamilyWithFallback(options,request,definition,entry,duration,difficulty) {
     const families=root.GarageFitWorkoutFamilies,excluded=[],reasons=[];
     const owned=options.equipment||[],random=options.random||Math.random,budget=BUDGETS[duration];
+    // #449: a listed current family keeps its own styles and validation under the construction
+    // policy; the policy's impact exclusion reaches its composer transiently (never persisted as a
+    // user constraint) and its soft Main preferences apply through the shared picker.
+    const policy=requestedConstructionPolicy(options,difficulty,definition);
+    const policyOptions=policy&&(options.excludedImpact===undefined||Array.isArray(options.excludedImpact))
+      ?{excludedImpact:[...new Set([...(options.excludedImpact||[]),...policy.excludedImpact])]}:{};
     const constraints={};
     for(const field of FAMILY_CONSTRAINT_FIELDS)if(options[field]!==undefined)constraints[field]=JSON.parse(JSON.stringify(options[field]));
     if(definition.technicalPowerExerciseId) constraints.technicalPowerConfirmed=options.technicalPowerConfirmed===true;
@@ -3777,7 +4117,9 @@
     const reserved=bench?bench.estimatedDurationSeconds+BLOCK_TRANSITION_SECONDS+BENCHMARK_MARGIN_SECONDS:0;
     for(let attempt=0;attempt<definition.styles.length;attempt++){
       let result;
-      try{result=entry.compose({...options,catalogue:compositionCatalogue,duration,difficulty,...(reserved?{reservedMainSeconds:reserved}:{})},request,Object.freeze({excludedStyleIds:Object.freeze(excluded.slice())}));}
+      const outerPolicy=activeConstructionPolicy;
+      activeConstructionPolicy=policy;
+      try{result=entry.compose({...options,...policyOptions,catalogue:compositionCatalogue,duration,difficulty,...(reserved?{reservedMainSeconds:reserved}:{})},request,Object.freeze({excludedStyleIds:Object.freeze(excluded.slice())}));}
       catch(error){
         if(!(error instanceof families.FamilyContractError)||error.code!=='family-not-feasible')throw error;
         const styleId=error.familyStyleId;
@@ -3786,6 +4128,7 @@
         if(styleId&&!excluded.includes(styleId)&&definition.styles.some(style=>style.id===styleId)){excluded.push(styleId);continue;}
         return {reasons};
       }
+      finally{activeConstructionPolicy=outerPolicy;}
       if(!result||excluded.includes(result.familyStyleId)){
         reasons.push({code:'composer-ignored-style-exclusion',familyStyleId:result&&result.familyStyleId,detail:definition.name+' composition repeated a rejected style.'});
         return {reasons};
@@ -3795,7 +4138,7 @@
       // Only composers that fill the traditional Main budget honour the reservation.
       const placed=bench&&result.generalPreparation!=null?[jsonCopy(bench),...result.blocks]:result.blocks;
       const assemble=sections=>normaliseWorkout({schemaVersion:2,exerciseCatalogueVersion:2,id:'generated-'+Date.now(),...identity,
-        duration,difficulty,focus:'balanced',setupEquipment:owned.slice(),...sections,main:{blocks:(result.generalPreparation==null?result.blocks:JSON.parse(JSON.stringify(placed))).map(block=>({...block,exerciseCatalogueVersion:2}))}});
+        duration,difficulty,...(policy?{constructionPolicy:{id:policy.id,version:policy.version}}:{}),focus:'balanced',setupEquipment:owned.slice(),...sections,main:{blocks:(result.generalPreparation==null?result.blocks:JSON.parse(JSON.stringify(placed))).map(block=>({...block,exerciseCatalogueVersion:2}))}});
       let workout;
       if(result.generalPreparation==null){
         workout=assemble(result.sections||{warmup:empty(),rampup:empty(),cooldown:empty()});
@@ -3812,13 +4155,14 @@
         // Their durations may run a few seconds over budget, so try bounded alternatives.
         const mainExercises=result.blocks.flatMap(block=>block.exercises);
         for(let attempt=0;attempt<6;attempt++){
-          const preparation=buildPreparation(preparationCatalogue,budget,owned,result.blocks[0].exercises,result.generalPreparation.focus,random,mainExercises,difficulty);
+          const preparation=buildPreparation(preparationCatalogue,budget,owned,result.blocks[0].exercises,result.generalPreparation.focus,random,mainExercises,difficulty,policy);
           const cooldown=buildCooldown(preparationCatalogue,budget.cooldown,owned,random);
           workout=assemble({warmup:{estimatedSeconds:preparation.warmup.estimatedSeconds,restSeconds:preparation.warmup.restSeconds,exercises:preparation.warmup.exercises.map(copyExercise)},
             rampup:{estimatedSeconds:preparation.rampup.estimatedSeconds,restSeconds:preparation.rampup.restSeconds,exercises:preparation.rampup.exercises.map(copyExercise)},
             cooldown:{estimatedSeconds:cooldown.estimatedSeconds,restSeconds:cooldown.restSeconds,exercises:cooldown.exercises.map(copyExercise)}});
           applySetupPlan(workout);
-          if(workout.estimatedSeconds<=duration*60)break;
+          // A policy plan also needs preparation that meets the policy; the family gate reports any failure.
+          if(workout.estimatedSeconds<=duration*60&&(!policy||!validateConstructionPolicy(workout,{catalogue:options.catalogue}).length))break;
         }
       }
       if(result.generalPreparation!=null&&['warmup','rampup','cooldown'].some(section=>!workout[section].exercises.length)){
@@ -3975,6 +4319,9 @@
       const error=new Error('A benchmark measurement keeps its fixed exercise so results stay comparable.');
       error.code='benchmark-swap';error.exerciseId=current.id;throw error;
     }
+    // #449: a plan follows the construction policy it was built under; an unknown marker is never edited.
+    const policy=workoutConstructionPolicy(workout);
+    if(policy===undefined)return workout;
     const otherExercises=blocks.flatMap((item,bIndex)=>item.exercises.filter((_,eIndex)=>bIndex!==(blockIndex||0)||eIndex!==exerciseIndex));
     const otherIds=new Set(otherExercises.map(exercise=>exercise.id));
     // A swap keeps the workout's difficulty (its Main eligibility and score preference) and body focus.
@@ -4030,6 +4377,14 @@
       if(candidate.emphasis||hasConfiguredEquipment(candidate))candidate.setupEquipment=owned.slice();else delete candidate.setupEquipment;
       try{recalcWorkoutEstimate(candidate);return validateFamilyWorkout(candidate,{catalogue,equipment:owned}).valid;}catch(error){return false;}
     });
+    // A policy plan keeps its rules (the family gate above already includes them for a family plan).
+    if(policy){
+      eligible=eligible.filter(exercise=>!policy.excludedImpact.includes(exercise.impact));
+      if(workout.workoutFamilyId==null){
+        const known=validateConstructionPolicy(workout,{catalogue});
+        eligible=eligible.filter(exercise=>policyEditAllowed(known,{...workout,main:{...workout.main,blocks:blocks.map(item=>item===block?replaced(exercise):item)}},catalogue));
+      }
+    }
     const fresh=eligible.filter(exercise=>!otherIds.has(exercise.id));if(fresh.length)eligible=fresh;
     // The swapped slot's neighbours in Main order, for the body-focus run limit.
     const mainOrder=blocks.flatMap(item=>item.exercises),position=blocks.slice(0,blockIndex||0).reduce((sum,item)=>sum+item.exercises.length,0)+exerciseIndex;
@@ -4046,6 +4401,7 @@
       const adjacentHighImpact=exercise.impact==='high'&&((before&&before.impact==='high')||(after&&after.impact==='high'));
       if(adjacentHighImpact)score-=12;
       else score+=difficultyCredit(exercise,difficulty)+bodyFocusCredit(exercise,bodyFocus,mainOrder.slice(0,position),mainOrder.slice(position+1));
+      if(policy)score+=policyMainCredit(policy,exercise,[before,after].filter(Boolean));
       return {exercise,score};
     });
     const replacement=controlledPick(scored,random,SHORTLIST_MARGIN);if(!replacement)return workout;
@@ -4061,12 +4417,15 @@
 
   function swapPreparation(workout, section, exerciseIndex, options) {
     if(!['warmup','rampup'].includes(section)||!workout[section]) return workout;
+    const policy=workoutConstructionPolicy(workout);
+    if(policy===undefined) return workout;
     const catalogue=options.catalogue, owned=options.equipment||[], random=options.random||Math.random, current=workout[section].exercises[exerciseIndex], main=workout.blocks[0].exercises;
     const otherPrep=workout.warmup.exercises.concat(workout.rampup.exercises).filter(ex=>ex!==current);
     let eligible=Object.values(catalogue).filter(ex=>ex[section]&&preparationMetadataValid(ex)&&requirementsMet(ex,owned)&&ex.id!==current.id&&!otherPrep.some(item=>item.id===ex.id));
     eligible=preferNonDuplicates(eligible,otherPrep);
     if(section==='warmup') eligible=eligible.filter(ex=>ex.impact!=='high');
-    if(section==='rampup') eligible=eligible.filter(ex=>ex.prepFatigue<=3&&ex.prepComplexity<=3&&!difficultyExcluded(ex,workoutDifficulty(workout.difficulty)));
+    if(section==='rampup') eligible=eligible.filter(ex=>ex.prepFatigue<=3&&ex.prepComplexity<=3&&!difficultyExcluded(ex,workoutDifficulty(workout.difficulty))
+      &&!(policy&&policy.excludedImpact.includes(ex.impact)));
     if(workout.sessionPrescription)eligible=eligible.filter(ex=>!prescriptionList(workout.sessionPrescription,'avoidConstraints').some(item=>item.importance==='hard'&&avoidMatches(ex,item)));
     eligible=eligible.filter(ex=>{
       if(!hasConfiguredEquipment(workout)&&!ex.setupProfile&&!(workout.sessionPrescription&&workout.sessionPrescription.maximumDurationSeconds!=null))return true;
@@ -4083,6 +4442,12 @@
       if(candidate.emphasis||hasConfiguredEquipment(candidate))candidate.setupEquipment=owned.slice();else delete candidate.setupEquipment;
       try{recalcWorkoutEstimate(candidate);return validateFamilyWorkout(candidate,{catalogue,equipment:owned}).valid;}catch(error){return false;}
     });
+    // #449: an ordinary policy plan's preparation edit keeps its handoffs and changeovers.
+    if(policy&&workout.workoutFamilyId==null){
+      const known=validateConstructionPolicy(workout,{catalogue});
+      eligible=eligible.filter(ex=>policyEditAllowed(known,{...workout,[section]:{...workout[section],
+        exercises:workout[section].exercises.map((item,index)=>index===exerciseIndex?phaseExercise(ex,section,roundToFive(current.estimatedSeconds/sideCount(ex))):item)}},catalogue));
+    }
     if(section==='warmup') {
       // A swap must not undo the warm-up's lower-body coverage or tip it into upper/trunk skew.
       const others=workout.warmup.exercises.filter((_,index)=>index!==exerciseIndex), count=workout.warmup.exercises.length;
@@ -4117,7 +4482,8 @@
     const separated=eligible.filter(ex=>(!before || !sharesMajorPattern(before,ex)) && (!after || !sharesMajorPattern(ex,after)));
     if(separated.length) eligible=separated;
     else if ((!before || !sharesMajorPattern(before,current)) && (!after || !sharesMajorPattern(current,after))) return workout;
-    const scored=eligible.map(exercise=>({exercise,score:(section==='rampup'?scoreRampupCandidate(exercise,position,workout[section].exercises.slice(0,exerciseIndex),workout.warmup.exercises,main,owned,workout.focus):scoreWarmupCandidate(exercise,workout.warmup.exercises.slice(0,exerciseIndex),main,owned) - Math.abs(exercise.prepIntensity-current.prepIntensity)*2 + (before&&before.bodyPosition===exercise.bodyPosition?1:0)) - (after&&sharesMajorPattern(exercise,after)?12:0)}));
+    const scored=eligible.map(exercise=>({exercise,score:(section==='rampup'?scoreRampupCandidate(exercise,position,workout[section].exercises.slice(0,exerciseIndex),workout.warmup.exercises,main,owned,workout.focus):scoreWarmupCandidate(exercise,workout.warmup.exercises.slice(0,exerciseIndex),main,owned) - Math.abs(exercise.prepIntensity-current.prepIntensity)*2 + (before&&before.bodyPosition===exercise.bodyPosition?1:0)) - (after&&sharesMajorPattern(exercise,after)?12:0)
+      +(section==='rampup'?policyRampupCredit(policy,exercise,before,main):0)}));
     const replacement=controlledPick(scored,random,section==='warmup'?SHORTLIST_MARGIN:0); if(!replacement) return workout;
     // Keep the slot's total time: a per-side replacement shares it between its sides.
     const seconds=roundToFive(current.estimatedSeconds/sideCount(replacement));
@@ -4141,7 +4507,8 @@
     applySetupPlan(workout);
   }
 
-  root.GarageFitGenerator = { buildCooldown, registerFamilyComposer, validateFamilyWorkout, blockTrainingSection, trainingSectionPlan, TRAINING_SECTION_LABELS, generateFamilyReplan, resolvedOccurrences, BUDGETS, RESTS, PROTOCOL_SHAPES, MAIN_PROTOCOLS, GENERATED_PROTOCOLS, MAIN_INTENTS, MAIN_ROLES, BLOCK_TRANSITION_SECONDS, EQUIPMENT_SETUP_SECONDS, EQUIPMENT_SETUP_NOTE, planSetupTransitions, mainSeconds, EMOM_POLICY, LADDER_POLICY, PYRAMID_POLICY, COMPLEX_POLICY, DENSITY_POLICY, AMRAP_POLICY, WARMUP_PHASE_ORDER, EQUIPMENT_DIVERSITY, EQUIPMENT_DOMINANCE_CAP, BLOCK_DOMINANCE_CAP, WORKOUT_DIFFICULTIES, EXERCISE_DIFFICULTIES, DIFFICULTY_POLICY, workoutDifficulty, difficultyExcluded, difficultyCredit, WORKOUT_BODY_FOCUSES, EXERCISE_BODY_FOCUSES, EXERCISE_DIRECT_ELBOW_ACTIONS, BODY_FOCUS_POLICY, workoutBodyFocus, bodyFocusCredit, SHORTLIST_SIZE, SHORTLIST_MARGIN, WINDOW_MAX_RANKS, SUPPORTING_ROUTE, drawSupportingRoute, candidateWindowRanks, controlledPick, selectionWindow, selectionRanks, generatedPhaseEligible, requirementsMet, sectionEquipmentSetup, sectionSetupKey, setupProfilesCompatible, blockSetupCompatible, groupSectionBySetup, sharedPatterns, selectionTags, sameFamily, sameRepetitionClass, sameExerciseOrFamily, mainFamilyCapReached, prescriptionMode, sideCount, phaseExercise, fitTimedDurations, validTimedPreparationDose, recentUsePenalty, preparationMetadataValid, validateCatalogue, assertValidCatalogue, VALID_SETUP_PROFILES, VALID_PATTERNS, VALID_WARMUP_AREAS, VALID_STRETCH_TARGETS, validatePreparation, estimateMain, estimateBlockDuration, resolveBlockSteps, OCCURRENCE_TARGET_LIMITS, resolveOccurrenceTarget, validateOccurrenceTargets, validateOccurrenceRecovery, validateFamilyBlock, validateEmomBlock, validateLadderBlock, validatePyramidBlock, pyramidKind, validateComplexBlock, validateDensityBlock, validateAmrapBlock, complexSequenceIssues, buildEmomBlock, protocolCompatible, protocolWeights, recentProtocolsFromResults, preferredRepeatCount, repetitionPenalty, mainQualityPenalty, HARD_CARDIO_POLICY, NORMAL_CARDIO_PREFERENCE, GENTLE_CARDIO_MOVES, gentleCardioMove, blockFamilyVariant, blockFamilyVariantIssues, cardioDemandBound, cardioChallenge, validateMain, mainVarietyIssues, equipmentUsageSeconds, viableEquipmentTypes, primaryEquipment, blockRepeatCount, protocolConditions, selectBlockExercises, selectWarmup, kneeMobilityQualified, upperTrunkTarget, lowerBodyDemand, lowerPrepTarget, selectRampup, scoreRampupCandidate, mainBlocks, normaliseWorkout, SessionPrescriptionError, assessSessionPrescription, generate, swap, swapPreparation };
+  root.GarageFitGenerator = { buildCooldown, registerFamilyComposer, validateFamilyWorkout, blockTrainingSection, trainingSectionPlan, TRAINING_SECTION_LABELS, generateFamilyReplan, resolvedOccurrences, BUDGETS, RESTS, PROTOCOL_SHAPES, MAIN_PROTOCOLS, GENERATED_PROTOCOLS, MAIN_INTENTS, MAIN_ROLES, BLOCK_TRANSITION_SECONDS, EQUIPMENT_SETUP_SECONDS, EQUIPMENT_SETUP_NOTE, planSetupTransitions, mainSeconds, EMOM_POLICY, LADDER_POLICY, PYRAMID_POLICY, COMPLEX_POLICY, DENSITY_POLICY, AMRAP_POLICY, WARMUP_PHASE_ORDER, EQUIPMENT_DIVERSITY, EQUIPMENT_DOMINANCE_CAP, BLOCK_DOMINANCE_CAP, WORKOUT_DIFFICULTIES, EXERCISE_DIFFICULTIES, DIFFICULTY_POLICY, workoutDifficulty, difficultyExcluded, difficultyCredit, WORKOUT_BODY_FOCUSES, EXERCISE_BODY_FOCUSES, EXERCISE_DIRECT_ELBOW_ACTIONS, BODY_FOCUS_POLICY, workoutBodyFocus, bodyFocusCredit, SHORTLIST_SIZE, SHORTLIST_MARGIN, WINDOW_MAX_RANKS, SUPPORTING_ROUTE, drawSupportingRoute, candidateWindowRanks, controlledPick, selectionWindow, selectionRanks, generatedPhaseEligible, requirementsMet, sectionEquipmentSetup, sectionSetupKey, setupProfilesCompatible, blockSetupCompatible, groupSectionBySetup, sharedPatterns, selectionTags, sameFamily, sameRepetitionClass, sameExerciseOrFamily, mainFamilyCapReached, prescriptionMode, sideCount, phaseExercise, fitTimedDurations, validTimedPreparationDose, recentUsePenalty, preparationMetadataValid, validateCatalogue, assertValidCatalogue, VALID_SETUP_PROFILES, VALID_PATTERNS, VALID_WARMUP_AREAS, VALID_STRETCH_TARGETS, validatePreparation, estimateMain, estimateBlockDuration, resolveBlockSteps, OCCURRENCE_TARGET_LIMITS, resolveOccurrenceTarget, validateOccurrenceTargets, validateOccurrenceRecovery, validateFamilyBlock, validateEmomBlock, validateLadderBlock, validatePyramidBlock, pyramidKind, validateComplexBlock, validateDensityBlock, validateAmrapBlock, complexSequenceIssues, buildEmomBlock, protocolCompatible, protocolWeights, recentProtocolsFromResults, preferredRepeatCount, repetitionPenalty, mainQualityPenalty, HARD_CARDIO_POLICY, NORMAL_CARDIO_PREFERENCE, GENTLE_CARDIO_MOVES, gentleCardioMove, blockFamilyVariant, blockFamilyVariantIssues, cardioDemandBound, cardioChallenge, validateMain, mainVarietyIssues, equipmentUsageSeconds, viableEquipmentTypes, primaryEquipment, blockRepeatCount, protocolConditions, selectBlockExercises, selectWarmup, kneeMobilityQualified, upperTrunkTarget, lowerBodyDemand, lowerPrepTarget, selectRampup, scoreRampupCandidate, mainBlocks, normaliseWorkout, SessionPrescriptionError, assessSessionPrescription, generate, swap, swapPreparation,
+    CONSTRUCTION_POLICIES, STANDALONE_EASY_POLICY, SECTION_TRANSITION_SECONDS, validateConstructionPolicy, constructionChangeovers, workoutConstructionPolicy, easyDemanding, loadedRegions };
 
   if (typeof window!=='undefined' && typeof document!=='undefined' && typeof window.addEventListener==='function') window.addEventListener('load',()=>{
     if (document.querySelector('script[data-garagefit-rampup-ui]')) return;

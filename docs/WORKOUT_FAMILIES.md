@@ -919,6 +919,10 @@ one post-composition gate before it is returned: `GarageFitGenerator.validateFam
   omitted when a composer requires generic preparation. A constrained request that cannot
   provide that preparation fails with explained same-family unavailability. Finally,
   the recomputed timeline equals the stored estimates and fits the selected duration.
+- **Construction policy** (#449): a plan stamped `constructionPolicy` (new standalone Easy plans of
+  the families listed in the standalone Easy policy, at those versions) must also pass
+  `validateConstructionPolicy`; see [WORKOUT_PROTOCOLS.md](WORKOUT_PROTOCOLS.md#standalone-easy-construction-policy-449).
+  Unstamped plans are unaffected.
 - **Family identity** (family-owned, registered with the composer, evaluated on the resolved blocks
   and `resolvedOccurrences(block)` timeline): Strength & Control, Cardio & Conditioning, Core &
   Stability and Full-Body Challenges restate their published suitability, session-balance,

@@ -181,5 +181,20 @@
     }).join(' → ');
   }
 
-  root.GarageFitWorkoutPreview={guidanceSections,sectionHeading,blockHeading,sectionDurationLabel,alternateFormatMessage,setupTransitionRow,appendSetupTransitions,exerciseRow,instructionDisclosure,formatPrescription,protocolLabel,supersetMarker,emomTargetLabel,occurrenceTargetLabel};
+  // #449 DEC2: the contextual Before you start notice for a preview's resolved exercises. Fills the
+  // caller's own (role="status") element in place and hides it when no reviewed setup applies;
+  // focus never moves. Returns the sentences shown.
+  function setupNotice(element, exercises) {
+    const tasks=root.GarageFitEquipmentCues?.householdSetup ? root.GarageFitEquipmentCues.householdSetup(exercises) : [];
+    const nodes=tasks.length?[text('strong','workout-setup-heading','Before you start'),text('span','workout-setup-detail',tasks.join(' '))]:[];
+    // Replace, never accumulate, the previous plan's setup (textContent clears it where replaceChildren is unavailable).
+    if(typeof element.replaceChildren==='function')element.replaceChildren(...nodes);
+    else{element.textContent='';if(nodes.length)element.append(...nodes);}
+    element.classList.toggle('hidden',!tasks.length);
+    return tasks;
+  }
+  // The exercises a played timeline actually resolves to, in order.
+  const timelineExercises=timeline=>(timeline||[]).filter(phase=>phase.kind==='exercise'&&phase.exercise).map(phase=>phase.exercise);
+
+  root.GarageFitWorkoutPreview={setupNotice,timelineExercises,guidanceSections,sectionHeading,blockHeading,sectionDurationLabel,alternateFormatMessage,setupTransitionRow,appendSetupTransitions,exerciseRow,instructionDisclosure,formatPrescription,protocolLabel,supersetMarker,emomTargetLabel,occurrenceTargetLabel};
 })(typeof window==='undefined' ? globalThis : window);
