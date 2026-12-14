@@ -6,6 +6,8 @@ product:
   repository: nimbrethil81/garage-fit
 
 capabilities:
+  code_complexity:
+    enabled: true
   project_health:
     enabled: true
   documentation_integrity:
