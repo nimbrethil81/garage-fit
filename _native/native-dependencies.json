@@ -1,0 +1,9 @@
+{
+  "sharedRevision": "95dc5d14c0783b29e5781f27ff02521813ba5b33",
+  "capacitorIOS": {
+    "version": "9.1.1",
+    "url": "https://registry.npmjs.org/@capacitor/ios/-/ios-9.1.1.tgz",
+    "integrity": "sha512-fg4ylRnk52MsxcHdwZrXqw8+TT1oULDXX+eowHIwu68aUahBuz+Wgj1WzM/T+SHc0k6gEsKMNBNLnyeZQ+F2xg==",
+    "treeSHA256": "e4157c6bd0d04deecdc8d29aa25c132708a0fe659861a71041d95d3ca035af38"
+  }
+}

@@ -1,0 +1,2 @@
+// Local signing is optional for simulator builds. Never commit a personal team.
+#include? "LocalSigning.xcconfig"

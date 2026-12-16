@@ -1,0 +1,414 @@
+--- a/index.html
++++ b/index.html
+@@ -424,11 +424,13 @@
+   </main>
+ 
+   <main id="player" class="screen hidden">
++    <p id="nativeRoutineStatus" role="status" hidden>Guidance was interrupted. Exit this session before starting another.</p>
+     <div class="player-top">
+       <button class="close-btn" type="button" aria-label="Exit routine" onclick="openExitDialog('routine')">✕</button>
+       <div class="routine-name" id="routineName"></div>
+       <div class="progress-count" id="progressCount"></div>
+     </div>
++    <p id="routineAudioStatus" role="status" style="margin:0 12px 4px;text-align:center;font-size:0.85rem;line-height:1.3" hidden></p>
+     <div class="routine-stage">
+       <div class="routine-ring-host">
+         <button class="ring-wrap" id="routineRing" type="button" aria-pressed="false" aria-label="Pause timer" onclick="togglePause()">
+@@ -452,11 +454,13 @@
+   </main>
+ 
+   <main id="workoutPlayer" class="screen hidden">
++    <p id="nativeWorkoutStatus" role="status" hidden>Guidance was interrupted. Exit this session before starting another.</p>
+     <div class="workout-player-top">
+       <button class="close-btn" type="button" aria-label="Exit workout" onclick="openExitDialog('workout')">✕</button>
+       <div class="routine-name" id="workoutPlayerTitle">300-Rep Challenge</div>
+       <div class="elapsed" id="workoutElapsed">00:00</div>
+     </div>
++    <p id="workoutAudioStatus" role="status" style="margin:0 12px 4px;text-align:center;font-size:0.85rem;line-height:1.3" hidden></p>
+     <div class="workout-stage" id="workoutStage">
+       <div class="workout-main-column">
+         <div class="movement-progress" id="workoutMovementProgress"></div>
+@@ -635,7 +639,7 @@
+         <button class="settings-row settings-link" type="button" onclick="openAbout()"><span>About PickSetGo</span><span class="settings-chevron" aria-hidden="true">›</span></button>
+       </div>
+       <div class="settings-group">
+-        <a class="settings-row settings-link" href="privacy/"><span>Privacy policy</span><span class="settings-chevron" aria-hidden="true">›</span></a>
++        <a class="settings-row settings-link" href="https://nimbrethil81.github.io/garage-fit/privacy/"><span>Privacy policy</span><span class="settings-chevron" aria-hidden="true">›</span></a>
+       </div>
+     </section>
+   </main>
+@@ -653,7 +657,7 @@
+ <p>So I started building PickSetGo for myself — a workout generator designed around the way I actually wanted to train.</p>
+ <h2>Fitness on your terms.</h2>
+ <p>PickSetGo has grown beyond workout generation to include structured training programmes, warm-ups, mobility and recovery sessions.</p>
+-<p>But the original idea remains the same: make it easy to get a varied, worthwhile workout without having to spend time planning it yourself.</p><section class="library-detail-section"><p>Build <strong id="aboutBuild" data-commit="{{ site.github.build_revision }}">{{ site.github.build_revision | slice: 0, 7 }}</strong></p><p id="aboutMode"></p><p>This identifies the page loaded on this device.</p></section>
++<p>But the original idea remains the same: make it easy to get a varied, worthwhile workout without having to spend time planning it yourself.</p><section class="library-detail-section"><p id="nativeVersion" hidden></p><p>Page build <strong id="aboutBuild" data-commit="{{ site.github.build_revision }}">{{ site.github.build_revision | slice: 0, 7 }}</strong></p><p id="aboutMode"></p><p>This identifies the page loaded on this device.</p></section>
+   </main>
+   <main id="howToUse" class="screen info-detail support-content hidden">
+ <header class="page-header"><button class="back-btn" type="button" aria-label="Back to Settings" onclick="appBack()">←</button><h1>How to use PickSetGo</h1><span class="header-spacer"></span></header>
+@@ -858,7 +862,7 @@
+   image.setAttribute('src',source);
+ }
+ function instructionSpeechAvailable(){try{return speechVoices.supported()&&typeof SpeechSynthesisUtterance==='function'&&typeof window.speechSynthesis.cancel==='function'}catch(e){return false}}
+-function speakDisplayedInstruction(id){
++function speakDisplayedInstruction(id){if(window.workoutAudio?.quiet())return;
+   if(!['routineInstruction','workoutInstruction'].includes(id)||!instructionSpeechAvailable())return;
+   const player=id==='routineInstruction'?'player':'workoutPlayer',details=document.getElementById(id);
+   if(currentScreen!==player||!details.open||details.classList.contains('hidden'))return;
+@@ -1034,7 +1038,14 @@
+ }
+ function refreshAboutDetails(){
+   const viewport=window.visualViewport,app=document.getElementById('app'),box=app.getBoundingClientRect();
+-  const mode=navigator.standalone||window.matchMedia('(display-mode: standalone)').matches?'Installed app':'Browser tab';
++  const native = window.pickSetGoBuild;
++  const mode = native ? 'Native ' + native.platform :
++    navigator.standalone || window.matchMedia('(display-mode: standalone)').matches ? 'Installed app' : 'Browser tab';
++  const version = document.getElementById('nativeVersion');
++  if (native && version) {
++    version.textContent = 'Version ' + native.version + ' (Build ' + native.build + ')';
++    version.hidden = false;
++  }
+   const layoutBuild=getComputedStyle(document.documentElement).getPropertyValue('--gf-layout-build').trim().replace(/^["']|["']$/g,'')||'Unknown (possibly older CSS)';
+   const px=value=>Number.isFinite(value)?Math.round(value*100)/100:'unavailable';
+   document.getElementById('aboutMode').textContent=mode;
+@@ -1042,13 +1053,14 @@
+   const label=value=>value?value.charAt(0).toUpperCase()+value.slice(1):'unavailable';
+   document.getElementById('aboutDiagnostics').textContent=[
+     'Build',
++    ...(native ? ['Native version: ' + native.version, 'Native build: ' + native.build] : []),
+     'Page build: '+(document.getElementById('aboutBuild').getAttribute('data-commit')||document.getElementById('aboutBuild').textContent),
+     'Layout build: '+layoutBuild,
+     'Report time: '+new Date().toISOString(),
+     '',
+     'Device',
+     'Mode: '+mode,
+-    'Reported OS/platform: '+(navigator.userAgentData?.platform||navigator.platform||'unavailable'),
++    'Reported OS/platform: '+(native?.platform||navigator.userAgentData?.platform||navigator.platform||'unavailable'),
+     'User agent: '+(navigator.userAgent||'unavailable'),
+     'Appearance preference: '+label(preference),
+     'Resolved theme: '+label(document.documentElement.getAttribute('data-appearance')),
+@@ -1063,7 +1075,8 @@
+     'App positioning: '+getComputedStyle(app).position,
+     'Top padding: '+getComputedStyle(app).paddingTop,
+     'Menu bottom padding: '+getComputedStyle(document.getElementById('bottomNav')).paddingBottom,
+-    '',playerAudioReport()
++    '',playerAudioReport(),
++    ...(window.pickSetGoNativeSafety ? ['', 'Native guidance events', ...window.pickSetGoNativeSafety.diagnostics(),...(window.workoutAudio?.diagnostics() || [])] : [])
+   ].join('\n');
+ }
+ async function copyAboutDetails(){
+@@ -1082,6 +1095,7 @@
+ function captureGeneratorDiagnostics(){window.garageFitWorkoutDiagnostics?.capture(generatorState.workout,{source:'Generator',equipment:state.ownedEquipment})}
+ function showScreen(id){
+   if(id!=='backupRestore'&&(backupUI&&!backupUI.canLeave()||backupBrowser&&!backupBrowser.status().canLeave))return;
++  const previousScreen=currentScreen;
+   if(id!==currentScreen) window.GarageFitContextualInfo?.dismiss();
+   if(id!==currentScreen&&currentScreen==='more')window.picksetgoShare?.reset();
+   if(firstUse&&id!==currentScreen){
+@@ -1103,6 +1117,8 @@
+   if(id==='generatedPreview')captureGeneratorDiagnostics();
+   if(firstUse)renderFirstUse();
+   ['done','coach'].forEach(screen=>{if(id!==screen)document.getElementById('firstSaved'+screen).classList.add('hidden')});
++  window.workoutAudio?.navigation(previousScreen,id);
++  window.pickSetGoNativeSafety?.navigation(previousScreen,id);
+ }
+ function showLanding(id){if(id==='coach'&&coachUI)return coachUI.open();if(id==='workouts')renderPersonalBest();if(id==='generator')renderGenerator();showScreen(id)}
+ function goHome(){stopTimer();stopGeneratedPhaseTimer();stopWorkoutClock();state.running=false;workoutState.running=false;state.paused=false;releaseWake();cancelSpeech();showScreen('home')}
+@@ -1329,7 +1345,7 @@
+   if(byteLength(output())>8192){const fixed=['Audio','Formatted history truncated to fit 8 KB Audio-section limit: yes','Audio report shortened.'];return fixed.join('\n').slice(0,8192)}
+   return output();
+ }
+-function prepareAudioSession(){
++function prepareAudioSession(){if(window.workoutAudio?.quietTones())return;
+   try{
+     if(!navigator.audioSession){if(!playerAudioSessionUnavailableRecorded){playerAudioSessionUnavailableRecorded=true;recordPlayerAudio('session-unavailable')}return}
+     // WebKit's default ambient session may obey the iPhone silent switch while
+@@ -1440,7 +1456,7 @@
+     if(!audioCtx&&document.visibilityState!=='hidden')prepareAudio(true);
+   },error=>recordPlayerAudio('recovery-failed',error));
+ }
+-function prepareAudio(create=false,gesture=false){
++function prepareAudio(create=false,gesture=false){if(window.workoutAudio?.quietTones())return;
+   try{
+     if(!audioCtx||audioCtx.state==='closed'){
+       if(!create)return null;
+@@ -1459,6 +1475,7 @@
+   }catch(error){recordPlayerAudio('prepare-failed',error);return null}
+ }
+ function unlockAudio(event){
++  if(window.workoutAudio && (window.workoutAudio.quietTones() || !['player','workoutPlayer'].includes(currentScreen)))return;
+   if(!event.isTrusted)return;
+   prepareAudioSession();
+   const ctx=prepareAudio(true,true);
+@@ -1468,7 +1485,7 @@
+ for(const event of ['click','touchend','keydown'])document.addEventListener(event,unlockAudio,{capture:true});
+ document.addEventListener('visibilitychange',()=>{audioHealth.ctx=null;recordPlayerAudio(document.visibilityState==='visible'?'visibility-return':'visibility-hidden');if(document.visibilityState==='visible')prepareAudio()});
+ window.addEventListener?.('pageshow',event=>{if(event?.persisted){audioHealth.ctx=null;recordPlayerAudio('page-return')}});
+-function beep(freq=880,dur=.12,volume=.15,role=freq===660?'phase-cue':'chime',position=null){
++function beep(freq=880,dur=.12,volume=.15,role=freq===660?'phase-cue':'chime',position=null){if(window.workoutAudio?.quietTones())return;
+   interruptEquipmentSpeech();
+   equipmentToneUntil=workoutNow()+dur*1000+100;
+   const previousCue=playerAudioCue;playerAudioCue={role,position:role==='countdown-tick'?position:null};
+@@ -1505,7 +1522,7 @@
+ }
+ function playCompletionChime(){beep(880,.12)}
+ function exerciseCueParts(name,quantity,side){if(!side){const m=/^(.*?)\s+[-\u2013\u2014]\s+(Left|Right)$/i.exec(name);if(m){name=m[1];side=m[2]}}return side?[name+', '+String(side).toLowerCase()+' side.',quantity]:[name+'. '+quantity]}
+-function speak(text,followup){if(equipmentSpeech&&equipmentRun?.offer)equipmentRun.offer.attempted=false;equipmentSpeech=null;equipmentPriorityUntil=workoutNow()+1000*GarageFitEquipmentCues.speechSeconds([].concat(text,followup).filter(Boolean).join(' '));manualInstructionSpeech=null;try{if(!('speechSynthesis'in window))return;window.speechSynthesis.cancel();const voice=speechVoices.selected();/* each part is its own queued utterance: the engine's boundary gives the pause, with no timers */for(const part of [].concat(text,followup).filter(Boolean)){const u=new SpeechSynthesisUtterance(part);u.rate=1;u.pitch=1;if(voice)u.voice=voice;window.speechSynthesis.speak(u)}}catch(e){}}function cancelSpeech(){if(equipmentSpeech&&equipmentRun?.offer)equipmentRun.offer.attempted=false;equipmentSpeech=null;manualInstructionSpeech=null;try{if('speechSynthesis'in window)window.speechSynthesis.cancel()}catch(e){}}
++function speak(text,followup){if(window.workoutAudio?.quiet())return;if(equipmentSpeech&&equipmentRun?.offer)equipmentRun.offer.attempted=false;equipmentSpeech=null;equipmentPriorityUntil=workoutNow()+1000*GarageFitEquipmentCues.speechSeconds([].concat(text,followup).filter(Boolean).join(' '));manualInstructionSpeech=null;try{if(!('speechSynthesis'in window))return;window.speechSynthesis.cancel();const voice=speechVoices.selected();/* each part is its own queued utterance: the engine's boundary gives the pause, with no timers */for(const part of [].concat(text,followup).filter(Boolean)){const u=new SpeechSynthesisUtterance(part);u.rate=1;u.pitch=1;if(voice)u.voice=voice;window.speechSynthesis.speak(u)}}catch(e){}}function cancelSpeech(){if(equipmentSpeech&&equipmentRun?.offer)equipmentRun.offer.attempted=false;equipmentSpeech=null;manualInstructionSpeech=null;try{if('speechSynthesis'in window)window.speechSynthesis.cancel()}catch(e){}}
+ function announceExercise(exercise,announcement,seconds,options){const entry=exercise&&CATALOGUE[exercise.id],instruction=entry&&entry.instruction;let followup=null;
+   if(!(options&&options.suppressInstruction)&&entry&&entry.voiceInstruction&&instruction&&!instructionSeen.has(entry.id)){
+     const cues=exercise.timedCues||entry.timedCues||[],firstCue=seconds==null?Infinity:Math.min(seconds,...cues.map(cue=>cue.at.type==='fraction'?seconds*cue.at.value:cue.at.value));
+@@ -1565,7 +1582,7 @@
+   equipmentRun.offer = speech && {...speech, key:path[0].key, attempted:false};
+ }
+ 
+-function tickEquipmentSpeech() {
++function tickEquipmentSpeech() {if(window.workoutAudio?.quiet())return;
+   const run = equipmentRun, offer = run?.offer;
+   if (!offer) return;
+   // Check the active clock, countdown and next higher-priority timed cue on every attempt.
+@@ -1824,21 +1841,23 @@
+ function enterWork(){closeEquipmentOpportunity();state.phase='work';const ex=state.list[state.idx];state.remaining=ex.work;state.cueTracker=GarageFitTimedCues.createTracker(ex.timedCues,ex.work);clearTimedCue('routineTimedCue');updateProgressCount();document.getElementById('exerciseName').textContent=ex.name;setInstructionDisclosure('routineInstruction',ex);document.getElementById('phaseLabel').textContent=state.key==='rampup'?'GO':'WORK';setRingColor('work');const repsEl=document.getElementById('repsNum');if(state.key==='rampup'){repsEl.classList.remove('hidden');repsEl.textContent=ex.reps?('x'+ex.reps+' reps'):'hold'}else repsEl.classList.add('hidden');playCompletionChime();announceExercise(ex,exerciseCueParts(ex.name,ex.work+' seconds'),ex.work);runTimer(ex.work,()=>{recordRoutineOccurrence('completed');enterRestOrNext()},elapsed=>showDueTimedCues(state.cueTracker,elapsed,'routineTimedCue'));updateRoutineEquipment()}
+ function enterRestOrNext(){closeEquipmentOpportunity();setInstructionDisclosure('routineInstruction',null);const ex=state.list[state.idx],isLast=state.idx===state.list.length-1;state.cueTracker=null;clearTimedCue('routineTimedCue');if(isLast){finishRoutine();return}if(!ex.rest){state.idx++;enterWork();return}state.phase='rest';state.remaining=ex.rest;updateProgressCount();const next=state.list[state.idx+1];document.getElementById('exerciseName').textContent='Get ready';document.getElementById('phaseLabel').textContent='REST';document.getElementById('repsNum').classList.add('hidden');setRingColor('rest');playCompletionChime();speak(next.name);runTimer(ex.rest,()=>{state.idx++;enterWork()});updateRoutineEquipment()}
+ function finishRoutine(){stopTimer();state.running=false;finishRoutineRun();const isSevenMinute=state.key==='sevenMinute';state.doneDestination=isSevenMinute?'workouts':'home';releaseWake();playCompletionChime();document.getElementById('doneTitle').textContent=isSevenMinute?'7 Minutes Complete':'Done!';const label=isSevenMinute?'Full-body circuit complete. Great work!':state.key==='warmup'?"Warm-up complete. Let's go.":state.key==='cooldown'?'Cool-down complete. Nice work.':'Ramp-up complete. Time to train.';document.getElementById('doneSub').textContent=label;document.getElementById('doneStats').classList.add('hidden');document.getElementById('generatedDoneStats').classList.add('hidden');document.getElementById('amrapDoneStats').classList.add('hidden');document.getElementById('doneBest').classList.add('hidden');document.getElementById('doneBtn').textContent=isSevenMinute?'Back to workouts':'Back to Prep & Recover';speak(label);showScreen('done')}function updateProgressCount(){document.getElementById('progressCount').textContent=(state.idx+1)+' / '+state.list.length}function setRingColor(kind){const ring=document.getElementById('ringFg'),label=document.getElementById('phaseLabel'),color=kind==='work'?'var(--work)':'var(--rest)';ring.style.stroke=color.trim();label.style.color=kind==='work'?'var(--work-text)':'var(--rest)'}
+-const RING_CIRC=565.48;function runTimer(totalSeconds,onComplete,onTick){updateRoutineControls();clearInterval(state.timer);const countdown=GarageFitTimedCues.createCountdown();const cue=()=>exerciseCountdownTick(countdown,state.remaining,state.running&&!state.paused&&state.phase==='work');cue();const start=totalSeconds;renderTick(start,start);document.getElementById('timerNum').textContent=start;const timer=setInterval(()=>{if(state.timer!==timer)return;if(state.paused){countdown.observedAt=Date.now();return}state.remaining-=1;cue();renderTick(state.remaining,start);if(onTick)onTick(start-state.remaining);if(state.remaining<=0){clearInterval(state.timer);onComplete()}else tickEquipmentSpeech()},1000);state.timer=timer;state._onComplete=onComplete;state._start=start}function renderTick(remaining,total){document.getElementById('timerNum').textContent=Math.max(remaining,0);const ring=document.getElementById('ringFg'),frac=Math.max(remaining,0)/total;ring.style.strokeDashoffset=RING_CIRC*(1-frac)}function stopTimer(){clearInterval(state.timer)}
++const RING_CIRC=565.48;function runTimer(totalSeconds,onComplete,onTick){
++  if(window.workoutAudio?.routineTimer(totalSeconds,onComplete,onTick,null,()=>runTimer(totalSeconds,onComplete,onTick)))return;
++  updateRoutineControls();clearInterval(state.timer);const countdown=GarageFitTimedCues.createCountdown();const cue=()=>exerciseCountdownTick(countdown,state.remaining,state.running&&!state.paused&&state.phase==='work');cue();const start=totalSeconds;renderTick(start,start);document.getElementById('timerNum').textContent=start;const timer=setInterval(function tick(){if(state.timer!==timer||window.pickSetGoNativeSafety?.deferProgress(tick)||window.pickSetGoNativeSafety?.check()===false)return;if(state.paused){countdown.observedAt=Date.now();return}state.remaining-=1;cue();renderTick(state.remaining,start);if(onTick)onTick(start-state.remaining);if(state.remaining<=0){clearInterval(state.timer);onComplete()}else tickEquipmentSpeech()},1000);state.timer=timer;state._onComplete=onComplete;state._start=start}function renderTick(remaining,total){document.getElementById('timerNum').textContent=Math.max(remaining,0);const ring=document.getElementById('ringFg'),frac=Math.max(remaining,0)/total;ring.style.strokeDashoffset=RING_CIRC*(1-frac)}function stopTimer(){clearInterval(state.timer)}
+ // Routine playback is forward-only: it has no replay/history reconciliation contract.
+ function activityName(exercise){return exercise.name.replace(/ - (Left|Right)$/i,'')}
+ function updateRoutineControls(){
+   const untimed=state.phase==='reps',paused=!!state.paused,ex=state.list[state.idx],last=state.idx===state.list.length-1;
+   const ring=document.getElementById('routineRing');ring.classList.toggle('hidden',untimed);ring.setAttribute('aria-pressed',String(paused));ring.setAttribute('aria-label',paused?'Paused — resume timer':'Pause timer');ring.disabled=!state.running;
+-  const pause=document.getElementById('routinePause');pause.classList.toggle('hidden',!untimed);pause.textContent=paused?'Paused — tap to resume':'Pause';pause.setAttribute('aria-pressed',String(paused));pause.disabled=!state.running;
++  const pause=document.getElementById('routinePause');pause.classList.toggle('hidden',!untimed);pause.textContent=paused?'Paused — tap to resume':'Pause';pause.setAttribute('aria-pressed',String(paused));pause.disabled=!state.running||!!window.pickSetGoNativeSafety?.blocked();
+   const target=document.getElementById('routineTarget');target.classList.toggle('hidden',!untimed);target.textContent=untimed?ex.reps+' reps':'';
+   const label=state.phase==='ready'?activityName(state.list[0]):state.phase==='rest'?activityName(state.list[state.idx+1]):last?'':ex.rest?(state.key==='deskBreak'?'Changeover · '+activityName(state.list[state.idx+1]):'Rest'):activityName(state.list[state.idx+1]);
+   document.getElementById('routineNextAction').textContent=untimed&&last?'Finish workout':'Next';
+   const next=document.getElementById('routineNextName');next.textContent=label;next.classList.toggle('hidden',!label);document.getElementById('skipPhaseBtn').disabled=!state.running||paused;
+ }
+-function setRoutinePaused(paused){state.paused=paused;if(paused)interruptEquipmentSpeech(true);else updateRoutineEquipment();updateRoutineControls()}
+-function togglePause(){if(!state.running||exitState.type)return;setRoutinePaused(!state.paused)}
+-function skipPhase(){if(!state.running||state.paused||exitState.type)return;clearInterval(state.timer);state.paused=false;if(state.phase==='ready')enterWork();else if(state.phase==='work'){recordRoutineOccurrence('skipped');enterRestOrNext()}else if(state.phase==='rest'){state.idx++;enterWork()}}
++function setRoutinePaused(paused){if(!paused&&window.pickSetGoNativeSafety?.blocked())return;state.paused=paused;if(paused)interruptEquipmentSpeech(true);else updateRoutineEquipment();updateRoutineControls()}
++function togglePause(){if(window.workoutAudio?.toggle())return;if(window.pickSetGoNativeSafety?.check()===false)return;if(!state.running||exitState.type)return;setRoutinePaused(!state.paused)}
++function skipPhase(){if(window.workoutAudio?.move(skipPhase))return;if(window.pickSetGoNativeSafety?.check()===false)return;if(!state.running||state.paused||exitState.type)return;clearInterval(state.timer);state.paused=false;if(state.phase==='ready')enterWork();else if(state.phase==='work'){recordRoutineOccurrence('skipped');enterRestOrNext()}else if(state.phase==='rest'){state.idx++;enterWork()}}
+ function pickRandom(arr,n){const copy=arr.slice(),out=[];while(copy.length&&out.length<n)out.push(copy.splice(Math.floor(Math.random()*copy.length),1)[0]);return out}let snackChoices=[];function openSnack(){showScreen('snackpick');renderSnackPicker()}function renderSnackPicker(){const eligible=EX.snackIds.map(id=>exerciseById(id,{work:30})).filter(ex=>GarageFitGenerator.requirementsMet(ex,state.ownedEquipment));snackChoices=pickRandom(eligible,Math.min(3,eligible.length));const wrap=document.getElementById('snackCards');wrap.innerHTML='';if(!snackChoices.length){const message=document.createElement('p');message.className='page-header-copy';message.textContent='Select some equipment to unlock quick exercise picks.';wrap.appendChild(message);return}snackChoices.forEach((ex,i)=>{const btn=document.createElement('button');btn.className='snack-card';const name=document.createElement('span'),duration=document.createElement('span');name.className='name';name.textContent=ex.name;duration.className='dur';duration.textContent=ex.work+'s';btn.append(name,duration);btn.onclick=()=>startSnack(i);wrap.appendChild(btn)})}function startSnack(i){const ex=snackChoices[i];state.key='snack';beginInstructionSession();state.list=[{id:ex.id,name:ex.name,work:ex.work,rest:0}];state.idx=0;state.paused=false;state.running=true;state.doneDestination='home';document.getElementById('routineName').textContent='Snack';showScreen('player');requestWake();startRoutineEquipment();enterReady()}
+ 
+ function renderWorkoutReview(){
+@@ -1857,10 +1876,11 @@
+ }
+ function formatSpokenTime(totalSeconds){const minutes=Math.floor(totalSeconds/60),seconds=totalSeconds%60;return (minutes?minutes+(minutes===1?' minute ':' minutes '):'')+seconds+(seconds===1?' second':' seconds')}
+ function workoutNow(){return typeof performance!=='undefined'&&typeof performance.now==='function'?performance.now():Date.now()}
+-function currentWorkoutElapsedMs(){return workoutState.running&&!workoutState.paused?workoutState.elapsedMs+Math.max(0,workoutNow()-workoutState.startedAt):workoutState.elapsedMs}
++function currentWorkoutElapsedMs(){if(window.workoutAudio?.owns())return workoutState.elapsedMs;return workoutState.running&&!workoutState.paused?workoutState.elapsedMs+Math.max(0,workoutNow()-workoutState.startedAt):workoutState.elapsedMs}
+ function isAmrapWorkout(){return !!(workoutState.workout&&workoutState.workout.termination.type==='amrap')}
+ function amrapRemainingMs(){return Math.max(0,workoutState.workout.termination.durationSeconds*1000-currentWorkoutElapsedMs())}
+ function renderWorkoutElapsed(){
++  if(window.pickSetGoNativeSafety?.check()===false)return;
+   if(isAmrapWorkout()){
+     const remaining=amrapRemainingMs();document.getElementById('workoutElapsed').textContent=formatTime(Math.ceil(remaining/1000));
+     if(remaining<=0&&workoutState.running&&!workoutState.expired)expireAmrap(true);
+@@ -1869,7 +1889,7 @@
+ }
+ function startWorkoutClock(){clearInterval(workoutState.timer);workoutState.startedAt=workoutNow();workoutState.timer=setInterval(()=>{renderWorkoutElapsed();tickEquipmentSpeech()},250);renderWorkoutElapsed()}
+ function pauseWorkoutClock(){if(!workoutState.running||workoutState.paused)return;if(workoutState.mode==='generated')syncGeneratedCountdown();workoutState.elapsedMs=currentWorkoutElapsedMs();workoutState.paused=true;cancelSpeech();clearInterval(workoutState.timer);renderWorkoutElapsed();updateWorkoutPauseUI()}
+-function resumeWorkoutClock(){if(!workoutState.running||!workoutState.paused)return;workoutState.paused=false;generatorState.phaseTickAt=Date.now();startWorkoutClock();updateWorkoutPauseUI()}
++function resumeWorkoutClock(){if(window.pickSetGoNativeSafety?.blocked())return;if(!workoutState.running||!workoutState.paused)return;workoutState.paused=false;generatorState.phaseTickAt=Date.now();startWorkoutClock();updateWorkoutPauseUI()}
+ function stopWorkoutClock(){closeEquipmentOpportunity();if(generatorState.densityOperation){generatorState.densityOperation=null;coachAdvancing=false}if(generatorState.amrapOperation){generatorState.amrapOperation=null;coachAdvancing=false}if(workoutState.running&&!workoutState.paused)workoutState.elapsedMs=currentWorkoutElapsedMs();clearInterval(workoutState.timer);workoutState.timer=null;if(generatorState.emomOperation){generatorState.emomOperation=null;coachAdvancing=false}}
+ function startWorkout(){GarageFitWorkoutUI.openWorkoutDetail('workout300')}
+ function startFixedWorkout(workoutId, preview=[]){
+@@ -2028,7 +2048,7 @@
+   document.getElementById('workoutRingFg').style.strokeDashoffset=RING_CIRC*(1-Math.min(1,remaining/(isDensityPhase(phase)?phase.protocolConditions.timeCapSeconds:isAmrapBlockPhase(phase)?amrapBlockCapSeconds(phase):isEmomPhase(phase)?60:phase.seconds)));
+ }
+ function updateWorkoutPauseUI(){
+-  const busy=coachAdvancing,disabled=!workoutState.running||workoutState.paused||busy,paused=!!workoutState.paused,locked=!workoutState.running||busy;
++  const busy=coachAdvancing,disabled=!workoutState.running||workoutState.paused||busy,paused=!!workoutState.paused,locked=!workoutState.running||busy||!!window.pickSetGoNativeSafety?.blocked();
+   const ring=document.getElementById('workoutRing');ring.setAttribute('aria-pressed',String(paused));ring.setAttribute('aria-label',paused?'Paused — resume timer':'Pause timer');ring.disabled=locked;ring.classList.toggle('is-paused',paused);
+   const pause=document.getElementById('workoutPausedState');pause.textContent=paused?'Paused — tap to resume':'Pause';pause.setAttribute('aria-pressed',String(paused));pause.disabled=locked;
+   document.getElementById('workoutStage').classList.toggle('is-paused',paused);
+@@ -2043,8 +2063,9 @@
+   }else document.getElementById('previousWorkoutBtn').removeAttribute('aria-label');
+   if(isDensityPhase())renderDensityPhase(currentGeneratedPhase());
+ }
+-function toggleWorkoutPause(){if(!workoutState.running||coachAdvancing||exitState.type)return;workoutState.paused?resumeWorkoutClock():pauseWorkoutClock()}
++function toggleWorkoutPause(){if(window.workoutAudio?.toggle())return;if(window.pickSetGoNativeSafety?.check()===false)return;if(!workoutState.running||coachAdvancing||exitState.type)return;workoutState.paused?resumeWorkoutClock():pauseWorkoutClock()}
+ function completeWorkoutMovement(){
++  if(window.pickSetGoNativeSafety?.check()===false)return;
+   if(workoutState.mode==='generated')return generatedPrimaryAction();
+   if(!workoutState.running||workoutState.paused||exitState.type)return;const now=workoutNow();if(workoutState.challenge&&now-(workoutState.lastAdvance??-Infinity)<350)return;workoutState.lastAdvance=now;const exercises=activeFixedExercises(),index=workoutState.idx,ex=exercises[index];workoutState.history.push({idx:index,round:workoutState.round,completedRounds:workoutState.completedRounds,additionalReps:workoutState.additionalReps,completed:workoutState.completed.slice()});
+   if(isAmrapWorkout()){
+@@ -2063,6 +2084,7 @@
+ function calculateAmrapResult(completedRounds,additionalReps,partialReps){return {completedRounds,additionalReps:additionalReps+partialReps,partialReps}}
+ function saveAmrapResult(result){try{const history=JSON.parse(localStorage.getItem('gf_amrap_results')||'[]');history.unshift(result);localStorage.setItem('gf_amrap_results',JSON.stringify(history.slice(0,50)))}catch(e){}}
+ function expireAmrap(capturePartial){
++  if(window.pickSetGoNativeSafety?.check()===false)return;
+   if(!isAmrapWorkout()||workoutState.expired)return;workoutState.elapsedMs=workoutState.workout.termination.durationSeconds*1000;workoutState.expired=true;workoutState.running=false;clearInterval(workoutState.timer);workoutState.timer=null;document.getElementById('completeMovementBtn').disabled=true;updateWorkoutPauseUI();releaseWake();playCompletionChime();speak('Time.');
+   if(capturePartial){const ex=activeFixedExercises()[workoutState.idx],input=document.getElementById('partialRepsInput');input.max=String(ex.reps);input.value='0';document.getElementById('partialRepsCopy').textContent='How many reps did you complete in '+ex.name+'? Enter 0 to '+ex.reps+'.';document.getElementById('partialRepsDialog').classList.remove('hidden');setTimeout(()=>input.focus(),0)}else finishAmrap(0)
+ }
+@@ -2159,23 +2181,32 @@
+ function recordGeneratedOutcome(action){const tracker=generatorState.tracker,phase=currentGeneratedPhase();if(!tracker||!tracker.started||tracker.finalised||generatorState.trackedResult||!phase||phase.kind!=='exercise')return;trackGenerated(()=>phase.timed?tracker.recordTimed(phase.occurrenceId,{plannedSeconds:phase.seconds,elapsedSeconds:phase.seconds-Math.max(0,generatorState.remaining)}):action==='done'?tracker.recordDone(phase.occurrenceId):tracker.recordSkip(phase.occurrenceId))}
+ function finishGeneratedTracking(kind){const tracker=generatorState.tracker;if(!tracker||!tracker.started||tracker.finalised||generatorState.trackedResult)return null;if(kind==='exit'&&generatorState.standaloneTracking){generatorState.tracker=null;return null}const options={actualDurationSeconds:Math.floor(currentWorkoutElapsedMs()/1000)};generatorState.trackedResult=trackGenerated(()=>kind==='complete'?tracker.complete(options):tracker.exitEarly(options));if(kind==='complete'&&generatorState.standaloneTracking&&generatorState.trackedResult)Promise.resolve(generatorState.trackedResult).then(result=>{firstUseSaved(result,'done');return Promise.all([refreshGeneratorProtocols(),refreshGeneratorFamilySessions()])}).catch(()=>{if(currentScreen==='done')document.getElementById('doneSub').textContent='Workout complete. History could not be saved.'});return generatorState.trackedResult}
+ function currentGeneratedPhase(){return generatorState.timeline[generatorState.timelineIndex]}
+-function syncGeneratedCountdown(){if(isAmrapBlockPhase()&&amrapBlockRun()){generatorState.remaining=amrapBlockRemaining();return}if(isDensityPhase()&&densityRun()){generatorState.remaining=densityRemaining();return}if(isEmomPhase()&&emomRun()){generatorState.remaining=Math.max(0,(emomRun().originMs+currentGeneratedPhase().endsAtSeconds*1000-currentWorkoutElapsedMs())/1000);return}if(generatorState.phaseTimer!==null&&generatorState.phaseTickAt!=null){const now=Date.now();if(!workoutState.paused)generatorState.remaining=Math.max(0,generatorState.remaining-(now-generatorState.phaseTickAt)/1000);generatorState.phaseTickAt=now}}
++function syncGeneratedCountdown(){if(window.pickSetGoNativeSafety?.check()===false)return;if(isAmrapBlockPhase()&&amrapBlockRun()){generatorState.remaining=amrapBlockRemaining();return}if(isDensityPhase()&&densityRun()){generatorState.remaining=densityRemaining();return}if(isEmomPhase()&&emomRun()){generatorState.remaining=Math.max(0,(emomRun().originMs+currentGeneratedPhase().endsAtSeconds*1000-currentWorkoutElapsedMs())/1000);return}if(generatorState.phaseTimer!==null&&generatorState.phaseTickAt!=null){const now=Date.now();if(!workoutState.paused)generatorState.remaining=Math.max(0,generatorState.remaining-(now-generatorState.phaseTickAt)/1000);generatorState.phaseTickAt=now}}
+ function stopGeneratedPhaseTimer(){closeEquipmentOpportunity();syncGeneratedCountdown();clearInterval(generatorState.phaseTimer);generatorState.phaseTimer=null}
+ function startGeneratedCountdown(seconds){
++  if(window.workoutAudio?.generatedTimer())return;
+   stopGeneratedPhaseTimer();const phase=currentGeneratedPhase();generatorState.remaining=seconds;generatorState.countdown=GarageFitTimedCues.createCountdown();exerciseCountdownTick(generatorState.countdown,seconds,phase&&phase.kind==='exercise'&&phase.timed&&!workoutState.paused);generatorState.phaseTickAt=Date.now();generatorState.cueTracker=GarageFitTimedCues.createTracker(phase&&phase.kind==='exercise'?phase.exercise.timedCues:[],seconds);renderGeneratedCountdown();
+   resumeGeneratedCountdown();
+ }
+ function resumeGeneratedCountdown(){
++  if(window.workoutAudio?.owns())return;
+   if(isAmrapBlockPhase())return resumeAmrapBlockCountdown();
+   if(isDensityPhase())return resumeDensityCountdown();
+   if(isEmomPhase())return resumeEmomCountdown();
+   const phase=currentGeneratedPhase(),seconds=phase.seconds;generatorState.phaseTickAt=Date.now();if(generatorState.countdown)generatorState.countdown.observedAt=Date.now();
+   const timer=setInterval(()=>{
+     if(generatorState.phaseTimer!==timer||currentGeneratedPhase()!==phase)return;
++    if(window.pickSetGoNativeSafety?.check()===false)return;
+     syncGeneratedCountdown();if(workoutState.paused||coachAdvancing)return;
+     exerciseCountdownTick(generatorState.countdown,generatorState.remaining,phase.kind==='exercise'&&phase.timed&&workoutState.running);renderGeneratedCountdown();showDueTimedCues(generatorState.cueTracker,seconds-generatorState.remaining,'workoutTimedCue');
+-    if(generatorState.remaining<=0){stopGeneratedPhaseTimer();if(isCoachPlayer())coachAdvance('timer');else{recordGeneratedOutcome('timer');advanceGeneratedPhase()}}
++    if(generatorState.remaining<=0)finishGeneratedTimer();
+   },250);generatorState.phaseTimer=timer;
++}
++function finishGeneratedTimer(){
++  stopGeneratedPhaseTimer();
++  if(isCoachPlayer())return coachAdvance('timer');
++  recordGeneratedOutcome('timer');
++  advanceGeneratedPhase();
+ }
+ function renderGeneratedCountdown(){if(currentGeneratedPhase())renderWorkoutRing()}
+ // One schedule origin on the active workout clock. Only an explicit rest skip rebases
+@@ -2236,6 +2267,7 @@
+   generatorState.phaseTimer=timer;
+ }
+ async function updateEmomMinute(action){
++  if(window.pickSetGoNativeSafety?.check()===false)return;
+   if(workoutState.mode!=='generated'||!workoutState.running||workoutState.paused||coachAdvancing||!isEmomPhase())return;
+   if(action&&emomActionLocked())return;
+   const initial=currentGeneratedPhase(),timeline=generatorState.timeline;
+@@ -2288,6 +2320,7 @@
+   if(equipmentRun===run)refreshForegroundEquipment();
+ });
+ if(typeof window.addEventListener==='function')window.addEventListener('pagehide',()=>{
++  if(window.pickSetGoNativeSafety)return;
+   if(workoutState.mode!=='generated'||!workoutState.running||!isEmomPhase()&&!isDensityPhase()&&!isAmrapBlockPhase())return;
+   // Best-effort checkpoint, never speculative recovery of screen/timer state on reload.
+   // AMRAP has nothing to checkpoint: unconfirmed reps stay unknown.
+@@ -2363,6 +2396,7 @@
+   updateGeneratedEquipment();return true;
+ }
+ async function updateDensityBlock(action){
++  if(window.pickSetGoNativeSafety?.check()===false)return;
+   if(workoutState.mode!=='generated'||!workoutState.running||workoutState.paused||coachAdvancing||!isDensityPhase())return;
+   const phase=currentGeneratedPhase(),run=densityRun(),timeline=generatorState.timeline;
+   if(run.ended){if(action==='done'){enterGeneratedPhase(run.lastIndex+1);guardGeneratedAction()}return}
+@@ -2471,6 +2505,7 @@
+ }
+ // Timer, visibility and delayed callbacks observe the same active-time deadline.
+ function updateAmrapBlockClock(){
++  if(window.pickSetGoNativeSafety?.check()===false)return;
+   const run=amrapBlockRun();if(!run||run.ended||!workoutState.running||workoutState.paused)return;
+   syncGeneratedCountdown();renderWorkoutRing();if(amrapBlockRemaining(run)<=0)expireAmrapBlock(run);
+ }
+@@ -2521,6 +2556,8 @@
+ }
+ 
+ function enterGeneratedPhase(index){
++  window.workoutAudio?.foreground();
++  if(window.pickSetGoNativeSafety?.deferProgress(()=>enterGeneratedPhase(index))||window.pickSetGoNativeSafety?.check()===false)return;
+   generatorState.actionAfterMs=null;
+   stopGeneratedPhaseTimer();generatorState.cueTracker=null;clearTimedCue('workoutTimedCue');const previousIndex=generatorState.timelineIndex,previous=currentGeneratedPhase();if(!isEmomPhase(previous)&&!isEmomPhase(generatorState.timeline[index])&&GarageFitCompletionSignal.shouldSignalUnitComplete(previousIndex,index))playCompletionChime();generatorState.timelineIndex=index;if(index>=generatorState.timeline.length){finishGeneratedWorkout();return}const phase=currentGeneratedPhase();if(isEmomPhase(phase)){enterEmomMinute();return}if(isDensityPhase(phase)){enterDensityPhase();return}if(isAmrapBlockPhase(phase)){enterAmrapBlockPhase();return}generatorState.remaining=phase.seconds||0;renderGeneratedPhase();if(phase.seconds!==null&&phase.seconds!==undefined)startGeneratedCountdown(phase.seconds);
+   if(phase.kind==='exercise')announceExercise(phase.exercise,(phase.protocol==='pyramid'?[generatedPhaseLabel(phase)+'.']:[]).concat(exerciseCueParts(phase.exercise.name,phase.timed?phase.seconds+' seconds':generatedPhasePrescription(phase).value+' reps',phase.side).map((part,index)=>index||phase.protocol!=='complex'?part:'Complex movement '+(phase.exerciseIndex+1)+' of '+generatorState.workout.main.blocks[phase.blockIndex||0].exercises.length+'. '+part)).concat(phase.plannedLoad?[generatedLoadText(phase.exercise,phase.plannedLoad)]:[]),phase.timed?phase.seconds:null);
+@@ -2604,16 +2641,18 @@
+   generatorState.actionAfterMs=workoutNow()+350;return true;
+ }
+ function guardGeneratedAction(){generatorState.actionAfterMs=workoutNow()+350}
+-function generatedPrimaryAction(){if(generatedActionLocked())return;if(!workoutState.running||workoutState.paused||coachAdvancing||emomActionLocked())return;if(isAmrapBlockPhase())return advanceAmrapBlock('done');if(isDensityPhase())return updateDensityBlock('done');if(isEmomPhase())return updateEmomMinute(emomWork()?.settled?'skip-rest':currentGeneratedPhase().timed?'skip':'done');if(isCoachPlayer())return coachAdvance(currentGeneratedPhase()&&currentGeneratedPhase().timed?'skip':'done');stopGeneratedPhaseTimer();recordGeneratedOutcome(currentGeneratedPhase()&&currentGeneratedPhase().timed?'skip':'done');advanceGeneratedPhase()}
+-function generatedSkipWork(){if(generatedActionLocked())return;if(!workoutState.running||workoutState.paused||coachAdvancing||emomActionLocked())return;if(isAmrapBlockPhase())return advanceAmrapBlock('skip');if(isDensityPhase())return updateDensityBlock('skip');if(isEmomPhase())return updateEmomMinute('skip');if(['ladder','pyramid','complex'].includes(currentGeneratedPhase().protocol)&&!isCoachPlayer()){stopGeneratedPhaseTimer();recordGeneratedOutcome('skip');advanceGeneratedPhase();return}return coachAdvance('skip')}
+-function advanceGeneratedPhase(){const phase=currentGeneratedPhase();if(phase&&phase.kind==='exercise'&&phase.section==='main')generatorState.completedMain++;enterGeneratedPhase(generatorState.timelineIndex+1);guardGeneratedAction()}
+-function previousGeneratedPhase(){if(!workoutState.running||workoutState.paused||coachAdvancing||isEmomPhase())return;const index=previousGeneratedExerciseIndex();if(index<0)return;if(isAmrapBlockPhase()){if(emomActionLocked())return;guardEmomAction();enterGeneratedPhase(index);return}if(isDensityPhase()){if(index<densityRun().firstIndex)return;return updateDensityBlock('previous')}if(isCoachPlayer())return coachPrevious(index);enterGeneratedPhase(index)}
++function generatedPrimaryAction(){if(window.workoutAudio?.move(generatedPrimaryAction))return;if(window.pickSetGoNativeSafety?.check()===false)return;if(generatedActionLocked())return;if(!workoutState.running||workoutState.paused||coachAdvancing||emomActionLocked())return;if(isAmrapBlockPhase())return advanceAmrapBlock('done');if(isDensityPhase())return updateDensityBlock('done');if(isEmomPhase())return updateEmomMinute(emomWork()?.settled?'skip-rest':currentGeneratedPhase().timed?'skip':'done');if(isCoachPlayer())return coachAdvance(currentGeneratedPhase()&&currentGeneratedPhase().timed?'skip':'done');stopGeneratedPhaseTimer();recordGeneratedOutcome(currentGeneratedPhase()&&currentGeneratedPhase().timed?'skip':'done');advanceGeneratedPhase()}
++function generatedSkipWork(){if(window.workoutAudio?.move(generatedSkipWork))return;if(window.pickSetGoNativeSafety?.check()===false)return;if(generatedActionLocked())return;if(!workoutState.running||workoutState.paused||coachAdvancing||emomActionLocked())return;if(isAmrapBlockPhase())return advanceAmrapBlock('skip');if(isDensityPhase())return updateDensityBlock('skip');if(isEmomPhase())return updateEmomMinute('skip');if(['ladder','pyramid','complex'].includes(currentGeneratedPhase().protocol)&&!isCoachPlayer()){stopGeneratedPhaseTimer();recordGeneratedOutcome('skip');advanceGeneratedPhase();return}return coachAdvance('skip')}
++function advanceGeneratedPhase(){if(window.pickSetGoNativeSafety?.deferProgress(advanceGeneratedPhase))return;if(window.pickSetGoNativeSafety?.check()===false)return;const phase=currentGeneratedPhase();if(phase&&phase.kind==='exercise'&&phase.section==='main')generatorState.completedMain++;enterGeneratedPhase(generatorState.timelineIndex+1);guardGeneratedAction()}
++function previousGeneratedPhase(){if(window.workoutAudio?.move(previousGeneratedPhase))return;if(window.pickSetGoNativeSafety?.check()===false)return;if(!workoutState.running||workoutState.paused||coachAdvancing||isEmomPhase())return;const index=previousGeneratedExerciseIndex();if(index<0)return;if(isAmrapBlockPhase()){if(emomActionLocked())return;guardEmomAction();enterGeneratedPhase(index);return}if(isDensityPhase()){if(index<densityRun().firstIndex)return;return updateDensityBlock('previous')}if(isCoachPlayer())return coachPrevious(index);enterGeneratedPhase(index)}
+ function finishGeneratedWorkout(){
+   if(isCoachPlayer()){coachUI.showEnd('complete',Math.floor(currentWorkoutElapsedMs()/1000));return}
+   stopGeneratedPhaseTimer();workoutState.elapsedMs=currentWorkoutElapsedMs();workoutState.running=false;clearInterval(workoutState.timer);workoutState.timer=null;releaseWake();finishGeneratedTracking('complete');const workout=GarageFitGenerator.normaliseWorkout(generatorState.workout),blocks=workout.main.blocks,elapsedSeconds=Math.max(1,Math.floor(workoutState.elapsedMs/1000));try{const history=getGeneratedHistory();history.unshift([...new Set(blocks.flatMap(block=>block.exercises.map(exercise=>exercise.id)))]);localStorage.setItem('gf_generator_history',JSON.stringify(history.slice(0,4)))}catch(e){}state.doneDestination='generator';document.getElementById('doneTitle').textContent='Done';document.getElementById('doneSub').textContent='Workout and cool-down complete.';document.getElementById('doneStats').classList.add('hidden');document.getElementById('generatedDoneTime').textContent=formatTime(elapsedSeconds);const mainBlocks=blocks.filter(block=>GarageFitGenerator.blockTrainingSection(block)==='main');document.getElementById('generatedDoneRounds').textContent=mainBlocks.length;document.getElementById('generatedDoneExercises').textContent=mainBlocks.reduce((sum,block)=>sum+block.exercises.length,0);document.getElementById('generatedDoneStats').classList.remove('hidden');document.getElementById('amrapDoneStats').classList.add('hidden');document.getElementById('doneBest').classList.add('hidden');document.getElementById('doneBtn').textContent='Back to Generator';showScreen('done');speak('Workout complete. Nice work.');
+ }
+ 
+ function openExitDialog(type){
++  if(window.workoutAudio?.exit(type))return;
++  window.pickSetGoNativeSafety?.beforeExit();
+   if(type==='routine'&&!state.running||type==='workout'&&(!workoutState.running||coachAdvancing))return;exitState.type=type;exitState.lastFocus=document.activeElement;exitState.wasPaused=type==='workout'?workoutState.paused:state.paused;
+   if(type==='workout'&&!workoutState.paused)pauseWorkoutClock();if(type==='routine'&&!state.paused)setRoutinePaused(true);
+   const isWorkout=type==='workout';document.getElementById('exitDialogTitle').textContent=isWorkout?'Exit workout?':'Exit routine?';document.getElementById('exitDialogCopy').textContent=isWorkout?'Your current progress and elapsed time won’t be saved.':'Your current routine progress won’t be saved.';if(type==='workout'&&isCoachPlayer())document.getElementById('exitDialogCopy').textContent='Your performed work will be saved. Add session feedback before leaving.';document.getElementById('exitDialog').classList.remove('hidden');setTimeout(()=>document.getElementById('stayBtn').focus(),0);
+@@ -2717,5 +2756,7 @@
+ }
+ </script>
+ <script src="js/player-layout.js"></script>
++<script src="js/picksetgo-native-safety.js"></script>
++<script src="js/workout-audio.js"></script>
+ </body>
+ </html>
+--- a/js/workouts-ui.js
++++ b/js/workouts-ui.js
+@@ -141,6 +141,7 @@
+   // Continuous specialist playback guards the entire timer tick (not only expiry): a queued callback
+   // from a skipped phase must not decrement or clear the replacement timer.
+   function runTimedTimer(seconds,complete,tick){
++    if(root.workoutAudio?.routineTimer(seconds,complete,tick,timedSequence,()=>runTimedTimer(seconds,complete,tick)))return;
+     var session=timedSequence,epoch=++session.epoch;
+     function current(){return timedSequence===session&&session.epoch===epoch&&state.running&&state.key===(session.deskBreak?'deskBreak':'fixedTimedSequence');}
+     var countdown=GarageFitTimedCues.createCountdown();
+@@ -148,6 +149,7 @@
+     cue();updateRoutineControls();clearInterval(state.timer);renderTick(seconds,seconds);
+     state.timer=setInterval(function(){
+       if(!current())return;
++      if(root.pickSetGoNativeSafety?.check()===false)return;
+       if(state.paused){countdown.observedAt=Date.now();return;}
+       state.remaining--;if(session.history)session.history.seconds++;cue();renderTick(state.remaining,seconds);
+       if(tick)tick(seconds-state.remaining);
+@@ -165,7 +167,7 @@
+     startTimedSequencePlan(plan,true);
+     root.GarageFitDeskBreak.recordStarted(storage,plan);
+   }
+-  function skipTimedPhase(){
++  function skipTimedPhase(){if(root.workoutAudio?.move(skipTimedPhase))return;
+     if(!state.running||state.paused||exitState.type)return;
+     if(timedSequence){
+       var now=Date.now();if(now-timedSequence.lastAdvance<350)return;
+@@ -200,12 +202,14 @@
+     beginInstructionSession();fixedSequence={workout:workout,index:0,epoch:0,lastAdvance:-Infinity,excludeReady:workout.id==='lowImpact'};state.key='fixedSequence';state.list=fixedSequenceList(workout);state.idx=0;state.paused=false;state.running=true;state.doneDestination='workouts';document.getElementById('routineName').textContent=workout.name;showScreen('player');startSpecialistHistory(fixedSequence);requestWake();enterFixedSequenceReady();
+   }
+   function runFixedTimer(seconds,complete,tick){
++    if(root.workoutAudio?.routineTimer(seconds,complete,tick,fixedSequence,()=>runFixedTimer(seconds,complete,tick)))return;
+     var session=fixedSequence,epoch=++session.epoch;
+     var countdown=GarageFitTimedCues.createCountdown();
+     function cue(){exerciseCountdownTick(countdown,state.remaining,state.phase==='work'&&!state.paused&&state.running);}
+     cue();updateRoutineControls();clearInterval(state.timer);renderTick(seconds,seconds);
+     state.timer=setInterval(function(){
+       if(fixedSequence!==session||session.epoch!==epoch||!state.running||state.key!=='fixedSequence')return;
++      if(root.pickSetGoNativeSafety?.check()===false)return;
+       if(state.paused){countdown.observedAt=Date.now();return;}
+       state.remaining--;if(session.history&&!(session.excludeReady&&state.phase==='ready'))session.history.seconds++;cue();renderTick(state.remaining,seconds);
+       if(tick)tick(seconds-state.remaining);
+@@ -216,6 +220,7 @@
+   function enterFixedSequenceStep(){
+     var ex=state.list[state.idx];updateProgressCount();document.getElementById('exerciseName').textContent=ex.name;setInstructionDisclosure('routineInstruction',ex);setRingColor('work');beep(880);
+     if(ex.reps!=null){
++      root.workoutAudio?.foreground();
+       state.phase='reps';document.getElementById('phaseLabel').textContent='REPS';document.getElementById('timerNum').textContent='';var repsEl=document.getElementById('repsNum');repsEl.classList.remove('hidden');repsEl.textContent='x'+ex.reps+' reps';document.getElementById('ringFg').style.strokeDashoffset='0';announceExercise(ex,ex.name+'. '+ex.reps+' reps. Tap Next when done.');
+     } else {
+       state.phase='work';state.remaining=ex.work;document.getElementById('phaseLabel').textContent='WORK';document.getElementById('repsNum').classList.add('hidden');announceExercise(ex,exerciseCueParts(ex.name,ex.work+' seconds'),ex.work);state.cueTracker=GarageFitTimedCues.createTracker(ex.timedCues,ex.work);clearTimedCue('routineTimedCue');runFixedTimer(ex.work,enterFixedSequenceTransition,elapsed=>showDueTimedCues(state.cueTracker,elapsed,'routineTimedCue'));
+@@ -225,7 +230,7 @@
+   function enterFixedSequenceTransition(){recordSpecialistStep(fixedSequence);setInstructionDisclosure('routineInstruction',null);clearTimedCue('routineTimedCue');var ex=state.list[state.idx];if(state.idx>=state.list.length-1||!ex.rest){advanceFixedSequence();return;}state.phase='rest';state.remaining=ex.rest;updateProgressCount();var next=state.list[state.idx+1];document.getElementById('exerciseName').textContent='Get ready';document.getElementById('phaseLabel').textContent='REST';document.getElementById('repsNum').classList.add('hidden');setRingColor('rest');beep(440);speak(next.name);runFixedTimer(ex.rest,advanceFixedSequence);}
+   function advanceFixedSequence(){if(state.idx>=state.list.length-1){finishFixedSequence();return;}state.idx++;enterFixedSequenceStep();}
+   function finishFixedSequence(){finishSpecialistHistory(fixedSequence);var workout=fixedSequence&&fixedSequence.workout;stopTimer();state.running=false;state.doneDestination='workouts';releaseWake();document.getElementById('doneTitle').textContent=(workout?workout.name:'Workout')+' Complete';document.getElementById('doneSub').textContent=(workout&&workout.completionMessage)||'Nice work.';document.getElementById('doneStats').classList.add('hidden');document.getElementById('generatedDoneStats').classList.add('hidden');document.getElementById('amrapDoneStats').classList.add('hidden');document.getElementById('doneBest').classList.add('hidden');document.getElementById('doneBtn').textContent='Back to workouts';showScreen('done');speak('Workout complete. Nice work.');fixedSequence=null;}
+-  function skipFixedSequence(){if(!state.running||state.paused||exitState.type)return;var now=Date.now();if(['postRunReset','lowImpact'].includes(fixedSequence.workout.id)&&now-fixedSequence.lastAdvance<350)return;fixedSequence.lastAdvance=now;fixedSequence.epoch++;clearInterval(state.timer);state.paused=false;if(state.phase==='ready')enterFixedSequenceStep();else if(state.phase==='work'||state.phase==='reps')enterFixedSequenceTransition();else if(state.phase==='rest')advanceFixedSequence();}
++  function skipFixedSequence(){if(root.workoutAudio?.move(skipFixedSequence))return;if(!state.running||state.paused||exitState.type)return;var now=Date.now();if(['postRunReset','lowImpact'].includes(fixedSequence.workout.id)&&now-fixedSequence.lastAdvance<350)return;fixedSequence.lastAdvance=now;fixedSequence.epoch++;clearInterval(state.timer);state.paused=false;if(state.phase==='ready')enterFixedSequenceStep();else if(state.phase==='work'||state.phase==='reps')enterFixedSequenceTransition();else if(state.phase==='rest')advanceFixedSequence();}
+ 
+   function styleUi(){var style=document.createElement('style');style.textContent=[
+     '#workoutDetail{padding:20px 20px calc(20px + env(safe-area-inset-bottom));overflow-y:auto}',

@@ -1,0 +1,22 @@
+# This directory is the portable native project. The shared app lives at the repository root.
+/upstream/
+/Builds/
+/Verification/Build1-overlay/
+/Verification/BUILD-[123].md
+/Verification/MOB5-STATUS.md
+/START HERE.md
+/native-overlay/mob4-integration/
+/native-overlay/js/mob4-player-proof.js
+/ios/App/App/public/
+/ios/App/App/.assemble-*/
+/ios/App/LocalSigning.xcconfig
+/ios/App/CapApp-SPM/symlinks/
+**/xcuserdata/
+**/.swiftpm/
+**/.build/
+**/DerivedData/
+**/__pycache__/
+.DS_Store
+*.ipa
+*.p12
+*.mobileprovision
