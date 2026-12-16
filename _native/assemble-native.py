@@ -8,8 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-LOCK = json.loads((ROOT / "native-dependencies.json").read_text())
-DEFAULT_SOURCE = ROOT / "upstream" if (ROOT / "upstream/.git").exists() else ROOT.parent
+DEFAULT_SOURCE = ROOT.parent
 APP = ROOT / "ios/App/App"
 OVERLAY = ROOT / "native-overlay"
 WEB_PATHS = (
@@ -19,15 +18,15 @@ WEB_PATHS = (
 FRONT_MATTER = "---\nlayout: null\n---\n"
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("revision", nargs="?", default="HEAD")
-parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE, help="Shared app Git checkout")
+parser.add_argument("revision", nargs="?", default="HEAD", help="Shared Git revision (default: HEAD)")
+parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE, help="Shared app Git checkout (default: enclosing checkout)")
 args = parser.parse_args()
 UPSTREAM = args.source.resolve()
 if not (UPSTREAM / "index.html").is_file() or not (UPSTREAM / ".git").exists():
     parser.error("Provide the shared repository root using --source.")
 
 revision = subprocess.check_output(
-    ["git", "-C", str(UPSTREAM), "rev-parse", "--verify", args.revision + "^{commit}"],
+    ["git", "-C", str(UPSTREAM), "rev-parse", "--verify", "--end-of-options", args.revision + "^{commit}"],
     text=True,
 ).strip()
 with tempfile.TemporaryDirectory(dir=APP, prefix=".assemble-") as temp:
