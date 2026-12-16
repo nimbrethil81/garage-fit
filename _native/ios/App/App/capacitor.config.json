@@ -1,0 +1,7 @@
+{
+  "appId": "dev.picksetgo.personal",
+  "appName": "PickSetGo",
+  "webDir": "www",
+  "server": {"hostname": "localhost", "iosScheme": "capacitor"},
+  "packageClassList": []
+}
