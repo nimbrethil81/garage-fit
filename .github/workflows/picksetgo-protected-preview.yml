@@ -1,4 +1,4 @@
-name: PickSetGo protected preview build
+name: PickSetGo Cloudflare Pages build
 
 on:
   pull_request:
@@ -29,5 +29,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Validate exact runtime files and safe build boundaries
+      - name: Validate exact runtime files and separate Preview and Production gates
         run: python3 _cloudflare/test_preview.py
