@@ -35,8 +35,6 @@ class RuntimeLinks(HTMLParser):
             url = attrs.get("src", "")
         elif tag == "link":
             url = attrs.get("href", "")
-        elif tag == "a" and attrs.get("href") == "privacy/":
-            url = "privacy/index.html"
         else:
             return
         parts = urlsplit(url)
@@ -150,6 +148,7 @@ def main():
         try:
             assert_same_path(f"{origin}/", "index.html")
             assert_same_path(f"{origin}/privacy/", "privacy/index.html")
+            assert_same_path(f"{origin}/icons/icon-512.png", "icons/icon-512.png")
             forbidden = ("AGENTS.md", "docs/COACH_ENGINE.md", "data/EXERCISE_METADATA.md",
                          "_cloudflare/build_preview.py", "_native/assemble-native.py",
                          "tests/generator.test.js", "scripts/preview_server.py",

@@ -33,19 +33,29 @@ test('About reuses the canonical PickSetGo branding',()=>{
 
 test('privacy link follows About and reuses Settings link semantics',()=>{
   const settings=screen('settings');
-  assert.match(settings,/openAbout\(\)[\s\S]*?<a class="settings-row settings-link" href="privacy\/">/);
-  assert.ok(settings.includes('<a class="settings-row settings-link" href="privacy/"><span>Privacy policy</span><span class="settings-chevron" aria-hidden="true">›</span></a>'));
+  assert.match(settings,/openAbout\(\)[\s\S]*?<a class="settings-row settings-link" href="https:\/\/picksetgo\.pages\.dev\/privacy\/">/);
+  assert.ok(settings.includes('<a class="settings-row settings-link" href="https://picksetgo.pages.dev/privacy/"><span>Privacy policy</span><span class="settings-chevron" aria-hidden="true">›</span></a>'));
 });
 
-test('approved privacy policy matches the frozen issue 383 text without a parallel copy',()=>{
+test('app and policy canonical metadata use the public production URLs',()=>{
+  assert.ok(html.includes('<link rel="canonical" href="https://picksetgo.pages.dev/">'));
+  assert.ok(fs.readFileSync('privacy/index.html','utf8').includes('<link rel="canonical" href="https://picksetgo.pages.dev/privacy/">'));
+});
+
+test('approved privacy policy matches the DEV4 V1.1 text without a parallel copy',()=>{
   const policy=fs.readFileSync('privacy/index.html','utf8');
-  const text=decode(policy.match(/<main>([\s\S]*?)<\/main>/)[1].replace(/<[^>]*>/g,' ')).replace(/\s+/g,' ').trim().replace('Last updated: 2 November 2026','Last updated: [set actual publication date when authorised]');
-  // Frozen issue #383 V1.0: normalise the approved publication date back to its editorial instruction.
-  assert.equal(require('node:crypto').createHash('sha256').update(text).digest('hex'),'216b05fddd107ea7ef92c4f0f6e17213e1b4dcae92909af1e360439d2d46c0ce');
+  const text=decode(policy.match(/<main>([\s\S]*?)<\/main>/)[1].replace(/<[^>]*>/g,' ')).replace(/\s+/g,' ').trim();
+  // DEV4 approved V1.1 text, with the publication date fixed.
+  assert.equal(require('node:crypto').createHash('sha256').update(text).digest('hex'),'dc92402e2c4f21a42649b704a9fe5a7881a7f82d6d14e6e33d02a9ec5ebbb0d9');
+  const hosting=policy.split('<h2>5. Hosting and third-party services</h2>')[1].split('<h3>Spoken cues</h3>')[0];
+  assert.match(hosting,/Cloudflare Pages/);
+  assert.ok(hosting.includes('https://www.cloudflare.com/privacypolicy/'));
+  assert.ok(hosting.includes('https://policies.google.com/privacy'));
+  assert.doesNotMatch(hosting,/GitHub/);
   assert.match(policy,/width=device-width, initial-scale=1/);
   assert.doesNotMatch(policy,/maximum-scale|user-scalable|position:\s*fixed|overflow:\s*hidden/);
   assert.deepEqual([...policy.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m=>m[1]),['../js/appearance.js']);
   assert.match(policy,/<a class="back-btn" href="\.\.\/" aria-label="Back to PickSetGo">←<\/a>/);
-  assert.match(policy,/<strong>Last updated: 2 November 2026<\/strong>/);
+  assert.match(policy,/<strong>Last updated: 17 December 2026<\/strong>/);
   assert.doesNotMatch(policy,/UNPUBLISHED|\[set actual publication date|noindex/);
 });

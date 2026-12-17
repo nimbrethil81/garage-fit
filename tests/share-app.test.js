@@ -8,10 +8,10 @@ const {loadAppContext}=require('./helpers/app-context');
 const root=path.join(__dirname,'..');
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const source=fs.readFileSync(path.join(root,'js/share-app.js'),'utf8');
-const URL='https://nimbrethil81.github.io/garage-fit/';
+const URL='https://picksetgo.pages.dev/';
 const EXPECTED=`Check out PickSetGo – a workout app that creates varied workouts around your time, equipment and fitness goals.
 
-https://nimbrethil81.github.io/garage-fit/
+https://picksetgo.pages.dev/
 
 Add PickSetGo to your phone:
 

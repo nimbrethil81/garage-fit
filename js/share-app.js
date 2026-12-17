@@ -1,7 +1,7 @@
 // Share PickSetGo (#435): one centrally owned invitation, native sharing from the
 // user's tap, and an explicit-copy fallback. No storage, network or personal data.
 (function (root) {
-  const URL = 'https://nimbrethil81.github.io/garage-fit/';
+  const URL = 'https://picksetgo.pages.dev/';
   const INVITATION = [
     'Check out PickSetGo – a workout app that creates varied workouts around your time, equipment and fitness goals.',
     URL,

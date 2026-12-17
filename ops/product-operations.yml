@@ -21,7 +21,7 @@ capabilities:
         authority: docs/FEEDBACK_TRIAGE.md
 
 security_boundaries:
-  - Static GitHub Pages site with a same-origin app shell, scripts, styles and manifest. The repository registers no service worker. Build templates are visible in code. Publication source and permissions are hosted settings.
+  - Static Cloudflare Pages production site and retained GitHub Pages site, each with a same-origin app shell, scripts, styles and manifest. Browser data is separate at each origin. The repository registers no service worker. Build templates are visible in code. Publication source and permissions are hosted settings.
   - Coach records are browser-local, owned by js/coach-store.js and validated by js/coach-model.js.
   - Backup and Restore is a browser-local file operation. Portable export and verified restore use the registered data boundary, checksums, exclusive replacement and startup recovery. See docs/BACKUP_FORMAT.md.
   - Feedback is private, Observe/Prepare only. Keep source evidence in Gmail and obtain specific approval for any disposition or publication.
@@ -52,7 +52,11 @@ canonical_sources:
 
 health_signals:
   - kind: http_endpoint
-    name: GitHub Pages live site
+    name: Cloudflare Pages canonical production site
+    url: https://picksetgo.pages.dev/
+    expected_status: 200
+  - kind: http_endpoint
+    name: GitHub Pages continuity site
     url: https://nimbrethil81.github.io/garage-fit/
     expected_status: 200
 
@@ -64,6 +68,6 @@ documentation:
     - data/**/*.md
 
 exclusions:
-  - No hosted app database, server-side backups, cross-device sync or DEV environment is declared by the repository. Fast and Deep are validation workflows, with no repository deployment workflow.
+  - No hosted app database, server-side backups or cross-device sync is declared by the repository. A separate protected Cloudflare preview is configured through hosted settings. Fast and Deep are validation workflows, with no repository deployment workflow.
   - An HTTP 200 checks public reachability only. Browser-local history, restore and workout generation require separate evidence.
   - Treat hosted publication settings, task schedules and device acceptance as external evidence. Repository files alone do not verify them.

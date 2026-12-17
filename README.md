@@ -1,6 +1,6 @@
 # PickSetGo
 
-[Open PickSetGo](https://nimbrethil81.github.io/garage-fit/) to choose a fixed workout,
+[Open PickSetGo](https://picksetgo.pages.dev/) to choose a fixed workout,
 generate one for your equipment or follow a Coach programme. Prep & Recover offers
 five-minute warm-ups and cool-downs, and the Exercise Library explains each movement.
 
