@@ -1,0 +1,33 @@
+name: PickSetGo protected preview build
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/picksetgo-protected-preview.yml"
+      - "_cloudflare/**"
+      - "scripts/preview_server.py"
+      - "index.html"
+      - "manifest.webmanifest"
+      - "apple-touch-icon.png"
+      - "favicon.svg"
+      - "privacy/**"
+      - "assets/**"
+      - "css/**"
+      - "data/**"
+      - "icons/**"
+      - "js/**"
+
+permissions:
+  contents: read
+
+jobs:
+  stage-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate exact runtime files and safe build boundaries
+        run: python3 _cloudflare/test_preview.py
