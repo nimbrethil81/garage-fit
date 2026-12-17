@@ -96,6 +96,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */;
 			buildPhases = (
+				D4C12C0A2AAA248700AAC8A3 /* Check staged web assets */,
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
@@ -163,6 +164,19 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		D4C12C0A2AAA248700AAC8A3 /* Check staged web assets */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			name = "Check staged web assets";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\nverify=\"$SRCROOT/../../verify-native.py\"\nset -- --check-only \"${PICKSETGO_NATIVE_REVISION:-HEAD}\"\nif [ -n \"${PICKSETGO_NATIVE_SOURCE:-}\" ]; then\n  set -- \"$@\" --source \"$PICKSETGO_NATIVE_SOURCE\"\nfi\nexec python3 \"$verify\" \"$@\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		504EC3001FED79650016851F /* Sources */ = {
