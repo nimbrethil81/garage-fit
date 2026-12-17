@@ -1,4 +1,4 @@
-"""Stage only approved PickSetGo public files for an isolated Pages preview."""
+"""Stage only approved PickSetGo public files for Cloudflare Pages."""
 import argparse
 import hashlib
 import io
@@ -13,10 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOL_DIR = ROOT / "_cloudflare"
 OUTPUT = TOOL_DIR / "output"
 PREVIEW_BRANCH = "psg-mob7-dev2-preview"
+PRODUCTION_BRANCH = "psg-mob7-production"
+PREVIEW_FLAG = "PICKSETGO_PROTECTED_PREVIEW"
+PRODUCTION_FLAG = "PICKSETGO_PUBLIC_PRODUCTION"
 MANIFEST = "_cloudflare/public-files.txt"
 TEMPLATES = {"index.html", "css/player-layout.css"}
 PAGE_MARKERS = {"CF_PAGES", "CF_PAGES_BRANCH", "CF_PAGES_COMMIT_SHA", "CF_PAGES_URL",
-                "PICKSETGO_PROTECTED_PREVIEW"}
+                PREVIEW_FLAG, PRODUCTION_FLAG}
 FRONT_MATTER = b"---\nlayout: null\n---\n"
 FULL_REVISION = b"{{ site.github.build_revision }}"
 SHORT_REVISION = b"{{ site.github.build_revision | slice: 0, 7 }}"
@@ -42,7 +45,7 @@ def expected_files(revision):
     if files != sorted(set(files)) or not (roots | TEMPLATES).issubset(files):
         raise ValueError("Public file list must be unique, sorted and include the app entry files")
     if any(name not in roots and not asset.fullmatch(name) for name in files):
-        raise ValueError("Public file list contains a path outside the preview's runtime boundary")
+        raise ValueError("Public file list contains a path outside the application runtime boundary")
     return files
 
 
@@ -76,17 +79,23 @@ def read_public_tree(revision, files):
     return result
 
 
-def check_build_context(pages, revision):
-    if not pages:
+def check_build_context(mode, revision):
+    if mode == "local":
         if PAGE_MARKERS.intersection(os.environ):
             raise ValueError("Local build refused inside a Cloudflare Pages build context")
         return
+    branch, required, forbidden = {
+        "pages": (PREVIEW_BRANCH, PREVIEW_FLAG, PRODUCTION_FLAG),
+        "production": (PRODUCTION_BRANCH, PRODUCTION_FLAG, PREVIEW_FLAG),
+    }[mode]
     if (os.environ.get("CF_PAGES") != "1"
-            or os.environ.get("PICKSETGO_PROTECTED_PREVIEW") != "1"
-            or os.environ.get("CF_PAGES_BRANCH") != PREVIEW_BRANCH
+            or os.environ.get(required) != "1"
+            or forbidden in os.environ
+            or os.environ.get("CF_PAGES_BRANCH") != branch
             or os.environ.get("CF_PAGES_COMMIT_SHA") != revision):
-        raise ValueError("Cloudflare build refused: provider marker, protected preview flag, branch or exact commit missing")
-
+        raise ValueError(
+            f"Cloudflare build refused ({mode}): wrong provider, branch, exact commit or release flag context"
+        )
 
 def stage_public_tree(files):
     if OUTPUT.exists() or OUTPUT.is_symlink():
@@ -115,11 +124,15 @@ def stage_public_tree(files):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--pages", action="store_true", help="Require protected Cloudflare Preview environment")
-    mode.add_argument("--local", action="store_true", help="Stage locally outside Cloudflare Pages")
+    mode.add_argument("--pages", dest="build_mode", action="store_const", const="pages",
+                      help="Require protected Cloudflare Preview environment")
+    mode.add_argument("--production", dest="build_mode", action="store_const", const="production",
+                      help="Require the dedicated public Cloudflare Production release context")
+    mode.add_argument("--local", dest="build_mode", action="store_const", const="local",
+                      help="Stage locally outside Cloudflare Pages")
     args = parser.parse_args()
     revision = git("rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
-    check_build_context(args.pages, revision)
+    check_build_context(args.build_mode, revision)
     files = read_public_tree(revision, expected_files(revision))
     stage_public_tree(files)
     inventory = "".join(

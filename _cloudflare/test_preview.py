@@ -1,4 +1,4 @@
-"""Test local preview staging and static serving without a hosting account."""
+"""Test exact local, Preview and Production staging without a hosting account."""
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from html.parser import HTMLParser
@@ -14,7 +14,10 @@ from urllib.request import urlopen
 
 sys.dont_write_bytecode = True
 
-from build_preview import MANIFEST, OUTPUT, PAGE_MARKERS, PREVIEW_BRANCH, ROOT, TEMPLATES, git
+from build_preview import (
+    MANIFEST, OUTPUT, PAGE_MARKERS, PREVIEW_BRANCH, PREVIEW_FLAG,
+    PRODUCTION_BRANCH, PRODUCTION_FLAG, ROOT, TEMPLATES, git,
+)
 
 # Independently compare the production-equivalent local renderer.
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -69,23 +72,54 @@ def assert_404(url):
 def main():
     rev = git("rev-parse", "HEAD").decode().strip()
     local_env = {name: value for name, value in os.environ.items() if name not in PAGE_MARKERS}
-    host = local_env | {"CF_PAGES": "1", "CF_PAGES_BRANCH": PREVIEW_BRANCH,
-                        "CF_PAGES_COMMIT_SHA": rev, "PICKSETGO_PROTECTED_PREVIEW": "1"}
+    provider = local_env | {"CF_PAGES": "1", "CF_PAGES_COMMIT_SHA": rev}
+    preview = provider | {"CF_PAGES_BRANCH": PREVIEW_BRANCH, PREVIEW_FLAG: "1"}
+    production = provider | {"CF_PAGES_BRANCH": PRODUCTION_BRANCH, PRODUCTION_FLAG: "1"}
     no_mode = run_build(local_env)
     assert no_mode.returncode != 0 and "required" in no_mode.stderr, no_mode
-    local_in_pages = run_build({"CF_PAGES_URL": "setup.pages.dev"} | local_env, "--local")
-    assert local_in_pages.returncode != 0 and "Local build refused" in local_in_pages.stderr, local_in_pages
-    missing_marker = {name: value for name, value in host.items() if name != "CF_PAGES"}
-    for invalid in (local_env, missing_marker, host | {"CF_PAGES": "0"},
-                    host | {"PICKSETGO_PROTECTED_PREVIEW": ""},
-                    host | {"CF_PAGES_BRANCH": "main"}, host | {"CF_PAGES_COMMIT_SHA": "0" * 40}):
-        result = run_build(invalid, "--pages")
-        assert result.returncode != 0 and "Cloudflare build refused" in result.stderr, result
+    mixed_modes = run_build(preview, "--pages", "--production")
+    assert mixed_modes.returncode != 0 and "not allowed" in mixed_modes.stderr, mixed_modes
+    for context in ({"CF_PAGES_URL": "setup.pages.dev"}, {PREVIEW_FLAG: "1"},
+                    {PRODUCTION_FLAG: "1"}):
+        result = run_build(local_env | context, "--local")
+        assert result.returncode != 0 and "Local build refused" in result.stderr, result
+
+    def snapshot():
+        return {path.relative_to(OUTPUT).as_posix(): path.read_bytes()
+                for path in OUTPUT.rglob("*") if path.is_file()}
+
+    before = snapshot()
+    for mode, valid, flag, other_flag, wrong_branch, other_context in (
+        ("--pages", preview, PREVIEW_FLAG, PRODUCTION_FLAG, PRODUCTION_BRANCH, production),
+        ("--production", production, PRODUCTION_FLAG, PREVIEW_FLAG, PREVIEW_BRANCH, preview),
+    ):
+        missing_marker = {name: value for name, value in valid.items() if name != "CF_PAGES"}
+        missing_flag = {name: value for name, value in valid.items() if name != flag}
+        for invalid in (local_env, missing_marker, missing_flag, other_context,
+                        valid | {"CF_PAGES": "0"}, valid | {flag: "0"},
+                        valid | {other_flag: "1"}, valid | {other_flag: ""},
+                        valid | {"CF_PAGES_BRANCH": "main"},
+                        valid | {"CF_PAGES_BRANCH": wrong_branch},
+                        valid | {"CF_PAGES_COMMIT_SHA": "0" * 40}):
+            result = run_build(invalid, mode)
+            assert result.returncode != 0 and "Cloudflare build refused" in result.stderr, result
+    assert snapshot() == before, "Rejected contexts must not touch staged content"
     first = run_build(local_env, "--local")
     assert first.returncode == 0, first.stderr
-    repeat = run_build(host, "--pages")
-    assert repeat.returncode == 0, repeat.stderr
-    assert repeat.stdout == first.stdout
+    for mode, context in (("--pages", preview), ("--production", production)):
+        repeat = run_build(context, mode)
+        assert repeat.returncode == 0, repeat.stderr
+        assert repeat.stdout == first.stdout
+
+    unexpected = OUTPUT / "unexpected-staging-test.txt"
+    with unexpected.open("xb") as marker:
+        marker.write(b"Do not publish\n")
+    try:
+        refused = run_build(production, "--production")
+        assert refused.returncode != 0 and "Output differs" in refused.stderr, refused
+        assert unexpected.read_bytes() == b"Do not publish\n"
+    finally:
+        unexpected.unlink()
     print(first.stdout, end="")
 
     inventory = {line for line in git("show", f"{rev}:{MANIFEST}").decode().splitlines()
@@ -127,7 +161,7 @@ def main():
         finally:
             server.shutdown()
             thread.join()
-    print("Pass: exact-file parity, runtime dependencies, reproducibility, negative build gate and static 404s")
+    print("Pass: exact-file parity, runtime dependencies, reproducibility, isolated Preview/Production gates and static 404s")
 
 
 if __name__ == "__main__":
