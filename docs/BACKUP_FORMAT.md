@@ -165,7 +165,14 @@ restores cannot append duplicate results.
 
 ## Installed identity and rollback
 
-Keep the GitHub Pages origin and path at <https://nimbrethil81.github.io/garage-fit/>.
+The canonical address for new web use is <https://picksetgo.pages.dev/>.
+Keep the existing GitHub Pages site at <https://nimbrethil81.github.io/garage-fit/>
+for continuity. A browser stores PickSetGo data separately at each origin; opening the Cloudflare address does not
+move, merge or delete data from GitHub Pages or the native app. For an intentional
+change of origin, export a backup on the old origin and verify the file before
+restoring it on the destination. Restore is a replacement, not a merge, and
+requires a separate verified preservation backup of the destination.
+An installed web app can continue using its original address.
 The manifest `id`, `start_url` and `scope` remain `./`. Retain icon paths, existing
 `gf_*` keys, the `garagefit-data-use-v1` lock, internal APIs and journal/reserve.
 An upgrade within this contract preserves site storage without migration.
