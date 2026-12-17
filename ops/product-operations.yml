@@ -19,6 +19,8 @@ capabilities:
     sources:
       - source: 'Gmail: picksetgoapp@gmail.com'
         authority: docs/FEEDBACK_TRIAGE.md
+  ux_accessibility:
+    enabled: true
 
 security_boundaries:
   - Static Cloudflare Pages production site and retained GitHub Pages site, each with a same-origin app shell, scripts, styles and manifest. Browser data is separate at each origin. The repository registers no service worker. Build templates are visible in code. Publication source and permissions are hosted settings.
